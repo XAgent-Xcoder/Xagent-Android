@@ -10584,6 +10584,30 @@ class L10nEn extends L10n {
       'Turn on live activities for Xagent in system settings (some phones call it “Show on Live Alerts”)';
 
   @override
+  String get taskRunning => 'Running';
+
+  @override
+  String get taskWaitingApproval => 'Approve';
+
+  @override
+  String get taskWaitingInput => 'Reply';
+
+  @override
+  String get taskDone => 'Done';
+
+  @override
+  String get taskFailed => 'Failed';
+
+  @override
+  String get taskStopped => 'Stopped';
+
+  @override
+  String get taskEnded => 'Ended';
+
+  @override
+  String get taskPublic => 'Xagent has a running task';
+
+  @override
   String get localeTitle => 'Language';
 
   @override

@@ -18614,6 +18614,54 @@ abstract class L10n {
   /// **'在系统设置里为 Xagent 打开「实时活动」（有的手机叫「在流体云中显示」）'**
   String get liveBlockedText;
 
+  /// No description provided for @taskRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get taskRunning;
+
+  /// No description provided for @taskWaitingApproval.
+  ///
+  /// In zh, this message translates to:
+  /// **'待审批'**
+  String get taskWaitingApproval;
+
+  /// No description provided for @taskWaitingInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'待回答'**
+  String get taskWaitingInput;
+
+  /// No description provided for @taskDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get taskDone;
+
+  /// No description provided for @taskFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'出错了'**
+  String get taskFailed;
+
+  /// No description provided for @taskStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止'**
+  String get taskStopped;
+
+  /// No description provided for @taskEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已结束'**
+  String get taskEnded;
+
+  /// No description provided for @taskPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'Xagent 有任务在跑'**
+  String get taskPublic;
+
   /// No description provided for @localeTitle.
   ///
   /// In zh, this message translates to:

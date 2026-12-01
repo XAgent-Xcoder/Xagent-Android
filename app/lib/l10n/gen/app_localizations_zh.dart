@@ -10026,6 +10026,30 @@ class L10nZh extends L10n {
   String get liveBlockedText => '在系统设置里为 Xagent 打开「实时活动」（有的手机叫「在流体云中显示」）';
 
   @override
+  String get taskRunning => '运行中';
+
+  @override
+  String get taskWaitingApproval => '待审批';
+
+  @override
+  String get taskWaitingInput => '待回答';
+
+  @override
+  String get taskDone => '已完成';
+
+  @override
+  String get taskFailed => '出错了';
+
+  @override
+  String get taskStopped => '已停止';
+
+  @override
+  String get taskEnded => '已结束';
+
+  @override
+  String get taskPublic => 'Xagent 有任务在跑';
+
+  @override
   String get localeTitle => '语言';
 
   @override

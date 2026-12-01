@@ -22,5 +22,13 @@
   "liveSettingsFooter": "Android 16 Live Updates. Shown on Xiaomi HyperOS 3.1+, OPPO / OnePlus ColorOS 16, Honor MagicOS 10 and Pixel; vivo's Atomic Island and Samsung's Now Bar are open only to apps the maker partners with.",
   "liveUnsupported": "This phone's system doesn't support live activities yet",
   "liveBlockedTitle": "Live activities are off for Xagent",
-  "liveBlockedText": "Turn on live activities for Xagent in system settings (some phones call it “Show on Live Alerts”)"
+  "liveBlockedText": "Turn on live activities for Xagent in system settings (some phones call it “Show on Live Alerts”)",
+  "taskRunning": "Running",
+  "taskWaitingApproval": "Approve",
+  "taskWaitingInput": "Reply",
+  "taskDone": "Done",
+  "taskFailed": "Failed",
+  "taskStopped": "Stopped",
+  "taskEnded": "Ended",
+  "taskPublic": "Xagent has a running task"
 }
