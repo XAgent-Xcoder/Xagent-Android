@@ -7,15 +7,23 @@
 
 import 'package:dsh_app/notify/chat_alerts.dart' show TurnOutcome;
 import 'package:dsh_app/notify/task_card.dart';
-import 'package:dsh_app/pets/pet_mood.dart' show PetPending;
+import 'package:dsh_app/pets/pet_mood.dart' show PetActivity, PetFocus, PetPending, PetRun;
 import 'package:dsh_app/state/hosts_state.dart' show HostRef;
 import 'package:dsh_client/dsh_client.dart' show TurnEndReason;
 import 'package:flutter_test/flutter_test.dart';
 
-PetPending _req({HostRef host = HostRef.local, String session = 's', bool question = false, String key = 'k'}) =>
-    PetPending(host: host, sessionId: session, key: key, question: question);
+const _h1 = HostRef.local;
+const _h2 = HostRef.ssh('lab');
+final _t = DateTime.fromMillisecondsSinceEpoch(1000);
 
-TurnOutcome _outcome(String kind, {int turn = 1}) => TurnOutcome(seq: 1, reason: TurnEndReason(kind), turn: turn);
+PetRun _run(HostRef h, String id, {bool subagent = false}) => PetRun(h, id, subagent: subagent, since: _t);
+PetPending _req(HostRef h, String id, {bool question = false}) => PetPending(host: h, sessionId: id, key: 'k', question: question);
+PetFocus _focus(HostRef h, String id, {bool running = true}) =>
+    PetFocus(host: h, sessionId: id, title: 'T', activity: running ? PetActivity.working : PetActivity.none);
+TurnOutcome _outcome(String kind, int turn) => TurnOutcome(seq: 1, reason: TurnEndReason(kind), turn: turn);
+
+String _chipName(TaskState s) => s.name;
+const _pub = 'P';
 
 void main() {
   test('TaskCard exposes the seven states and a terminal flag', () {
@@ -72,21 +80,21 @@ void main() {
 
   group('taskStateOf precedence', () {
     test('an open approval beats a stale terminal outcome', () {
-      expect(taskStateOf(running: false, pending: _req(question: false), outcome: _outcome('completed')), TaskState.waitingApproval);
+      expect(taskStateOf(running: false, pending: _req(_h1, 's', question: false), outcome: _outcome('completed', 1)), TaskState.waitingApproval);
     });
 
     test('an open question maps to waitingInput', () {
-      expect(taskStateOf(running: false, pending: _req(question: true)), TaskState.waitingInput);
+      expect(taskStateOf(running: false, pending: _req(_h1, 's', question: true)), TaskState.waitingInput);
     });
 
     test('a terminal outcome wins when no request is open', () {
-      expect(taskStateOf(running: false, outcome: _outcome('completed')), TaskState.done);
-      expect(taskStateOf(running: false, outcome: _outcome('aborted')), TaskState.stopped);
-      expect(taskStateOf(running: false, outcome: _outcome('error')), TaskState.failed);
+      expect(taskStateOf(running: false, outcome: _outcome('completed', 1)), TaskState.done);
+      expect(taskStateOf(running: false, outcome: _outcome('aborted', 1)), TaskState.stopped);
+      expect(taskStateOf(running: false, outcome: _outcome('error', 1)), TaskState.failed);
     });
 
     test('max-tokens is shown as done, not failed (spec §4.1)', () {
-      expect(taskStateOf(running: false, outcome: _outcome('max-tokens')), TaskState.done);
+      expect(taskStateOf(running: false, outcome: _outcome('max-tokens', 1)), TaskState.done);
     });
 
     test('a network drop with no result is ended, never a fake done', () {
@@ -99,6 +107,105 @@ void main() {
 
     test('nothing at all is no card', () {
       expect(taskStateOf(running: false), isNull);
+    });
+  });
+
+  group('reduceTaskCard sticky target', () {
+    TaskCardOwner step(
+      TaskCardOwner owner, {
+      List<PetRun> runs = const [],
+      List<PetPending> pending = const [],
+      PetFocus? focus,
+      Map<String, TurnOutcome> outcomes = const {},
+      bool endedUnknown = false,
+      String? Function(HostRef, String)? sourceOf,
+    }) =>
+        reduceTaskCard(
+          owner: owner,
+          runs: runs,
+          pending: pending,
+          focus: focus,
+          outcomes: outcomes,
+          chipOf: _chipName,
+          publicText: _pub,
+          sourceOf: sourceOf,
+          endedUnknown: endedUnknown,
+        );
+
+    test('adopts a running focus when there is no owner yet', () {
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      expect(o.card?.sessionId, 's1');
+      expect(o.card?.state, TaskState.running);
+      expect(o.card?.host, _h1.encode());
+      expect(o.card?.chip, 'running');
+    });
+
+    test('transfers to another running session when the phone switches (spec §1)', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o1, runs: [_run(_h1, 's1'), _run(_h1, 's2')], focus: _focus(_h1, 's2'));
+      expect(o2.card?.sessionId, 's2');
+      expect(o2.card?.state, TaskState.running);
+    });
+
+    test('stays on the owner when the user looks at an idle chat (spec §1)', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o1, focus: _focus(_h1, 'idle', running: false));
+      expect(o2.card?.sessionId, 's1', reason: 'a non-running focus must not abandon the tracked round');
+    });
+
+    test('a live run supersedes a stale terminal of the same session (Review Focus)', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      // round A's done arrives while round B is already running
+      final o2 = step(
+        o1,
+        runs: [_run(_h1, 's1')],
+        focus: _focus(_h1, 's1'),
+        outcomes: {'s1': _outcome('completed', 1)},
+      );
+      expect(o2.card?.state, TaskState.running, reason: 'the late done for round A must not repaint running round B');
+    });
+
+    test('a terminal outcome sticks once the run is gone', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o1, outcomes: {'s1': _outcome('completed', 1)});
+      expect(o2.card?.sessionId, 's1');
+      expect(o2.card?.state, TaskState.done);
+      expect(o2.card?.since, isNull, reason: 'terminal cards carry no timer');
+      // and it stays done
+      final o3 = step(o2, outcomes: {'s1': _outcome('completed', 1)});
+      expect(o3.card?.state, TaskState.done);
+    });
+
+    test('an open approval on the target wins over a running turn', () {
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], pending: [_req(_h1, 's1')], focus: _focus(_h1, 's1'));
+      expect(o.card?.state, TaskState.waitingApproval);
+      expect(o.card?.eventId, 'k');
+      expect(o.card?.isTerminal, isFalse);
+    });
+
+    test('a same-title running session on another host never steals (Review Focus)', () {
+      final o = step(
+        const TaskCardOwner(),
+        runs: [_run(_h1, 'sX'), _run(_h2, 'sX')],
+        focus: _focus(_h1, 'sX'),
+      );
+      expect(o.card?.host, _h1.encode());
+    });
+
+    test('source is display-only metadata carried through to the card', () {
+      final o = step(
+        const TaskCardOwner(),
+        runs: [_run(_h1, 's1')],
+        focus: _focus(_h1, 's1'),
+        sourceOf: (h, id) => 'claude-code',
+      );
+      expect(o.card?.source, 'claude-code');
+      expect(o.card?.sessionId, 's1');
+    });
+
+    test('a confirmed end with no result and no run is ended', () {
+      final o = step(const TaskCardOwner(), focus: _focus(_h1, 's1'), endedUnknown: true);
+      expect(o.card?.state, TaskState.ended);
     });
   });
 }

@@ -9,7 +9,8 @@
 
 import 'package:flutter/foundation.dart';
 
-import '../pets/pet_mood.dart' show PetPending;
+import '../pets/pet_mood.dart' show PetFocus, PetPending, PetRun;
+import '../state/hosts_state.dart' show HostRef;
 import 'chat_alerts.dart' show AlertKind, TurnOutcome;
 
 /// The seven real states a round passes through (spec §3 table).
@@ -20,7 +21,10 @@ enum TaskState {
   done,
   failed,
   stopped,
-  ended,
+  ended;
+
+  /// done | failed | stopped | ended — no timer, terminal window applies.
+  bool get isTerminal => this == TaskState.done || this == TaskState.failed || this == TaskState.stopped || this == TaskState.ended;
 }
 
 /// The card the renderer shows. Equal cards are not re-rendered.
@@ -143,4 +147,98 @@ TaskState? taskStateOf({
   if (running) return TaskState.running;
   if (endedUnknown) return TaskState.ended;
   return null;
+}
+
+/// What the phone tracks: one [TaskCard] and the round it belongs to.
+///
+/// [turn] is the round identity (local turn id or remote runRef). The reducer
+/// uses it to reject late terminal events from a superseded round: a `done`
+/// for round A arrives after the phone opened round B, it must not repaint B
+/// green (spec §5 case 5, Review Focus).
+@immutable
+class TaskCardOwner {
+  const TaskCardOwner({this.card, this.turn});
+
+  final TaskCard? card;
+  final String? turn;
+}
+
+/// Evaluate the global signals against the current [owner], returning the
+/// next owner.
+///
+/// Sticky-target rules (spec §1, §4.2):
+///
+/// - When there is no owner yet, the first running [focus] adopts it.
+/// - A running [focus] on a *different* session transfers the main card.
+/// - A non-running [focus] (the user looked at an idle chat) does **not**
+///   abandon the tracked round.
+/// - The owner's session keeps the card through terminals; a terminal outcome
+///   sticks until the session's next run.
+/// - A live run on the target supersedes any outcome of the same session: the
+///   card goes back to running and the outcome is ignored.
+/// - A same-title running session on another host never steals.
+///
+/// [sourceOf] is the display-only harness label (dsh / claude-code / codex).
+/// [endedUnknown] is the caller's word for "I saw the round stop but have no
+/// result yet" — it yields `ended`, never a fabricated `done`.
+TaskCardOwner reduceTaskCard({
+  required TaskCardOwner owner,
+  required List<PetRun> runs,
+  required List<PetPending> pending,
+  PetFocus? focus,
+  Map<String, TurnOutcome> outcomes = const {},
+  required String Function(TaskState) chipOf,
+  required String publicText,
+  String? Function(HostRef, String)? sourceOf,
+  bool endedUnknown = false,
+}) {
+  // Resolve the sticky target.
+  HostRef? targetHost = owner.card != null ? HostRef.decode(owner.card!.host) : null;
+  String? targetSession = owner.card?.sessionId;
+
+  if (focus != null && focus.running) {
+    targetHost = focus.host;
+    targetSession = focus.sessionId;
+  }
+  if (targetHost == null || targetSession == null) return const TaskCardOwner();
+
+  // Signals scoped to the target session only.
+  final myRun = runs.where((r) => r.host == targetHost && r.root == targetSession && !r.subagent).firstOrNull;
+  final openReq = pending.where((p) => p.host == targetHost && p.sessionId == targetSession).firstOrNull;
+  final outcome = outcomes[targetSession];
+  final running = myRun != null;
+
+  // A live run supersedes any outcome of the same session, so a late done for
+  // round A cannot repaint the running card for round B. The card's turn key
+  // then re-derives from the running session on the next call.
+  final effective = running ? null : outcome;
+
+  final state = taskStateOf(running: running, pending: openReq, outcome: effective, endedUnknown: endedUnknown);
+  if (state == null) {
+    // Signal gap: the tracked round is idle but no terminal arrived. The card
+    // persists — backgrounding, lock screen, and brief signal absence do not
+    // untrack (spec §1).
+    final last = owner.card;
+    if (last != null && last.host == targetHost.encode() && last.sessionId == targetSession) {
+      return owner;
+    }
+    return const TaskCardOwner();
+  }
+
+  final turnKey = effective?.turn?.toString() ?? 'live:$targetSession';
+  return TaskCardOwner(
+    turn: turnKey,
+    card: TaskCard(
+      state: state,
+      host: targetHost.encode(),
+      sessionId: targetSession,
+      title: (myRun?.title ?? focus?.title ?? '').trim(),
+      chip: chipOf(state),
+      publicText: publicText,
+      since: !state.isTerminal && myRun != null ? myRun.since : null,
+      eventId: openReq?.key,
+      source: sourceOf?.call(targetHost, targetSession),
+      turn: turnKey,
+    ),
+  );
 }
