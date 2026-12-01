@@ -22,6 +22,18 @@ class LiveContentTest {
         "host" to "local",
     )
 
+    /** The 7-state task card Dart sends on the `taskCard` field. */
+    private val taskDone = mapOf(
+        "state" to "done",
+        "title" to "修一下登录页",
+        "chip" to "已完成",
+        "publicText" to "Xagent 有任务在跑",
+        "sessionId" to "s1",
+        "host" to "local",
+        "source" to "claude-code",
+        "turn" to "1",
+    )
+
     @Test fun readsTheAgentsActivity() {
         val c = LiveContent.fromMap(running)!!
         assertEquals(LiveContent.Kind.RUNNING, c.kind)
@@ -34,11 +46,34 @@ class LiveContentTest {
         assertFalse(c.ending)
     }
 
+    @Test fun readsTheTaskCardSevenStates() {
+        assertEquals(LiveContent.Kind.DONE, LiveContent.fromMap(taskDone)!!.kind)
+        for (state in listOf("running", "waitingApproval", "waitingInput", "failed", "stopped", "ended")) {
+            val c = LiveContent.fromMap(taskDone + ("state" to state))!!
+            assertEquals(LiveContent.Kind.parse(state)!!, c.kind)
+        }
+        // The four terminals all end with the long window; the two waits do not.
+        for (state in listOf("done", "failed", "stopped", "ended")) {
+            assertTrue(LiveContent.fromMap(taskDone + ("state" to state))!!.ending)
+        }
+        for (state in listOf("running", "waitingApproval", "waitingInput")) {
+            assertFalse(LiveContent.fromMap(taskDone + ("state" to state))!!.ending)
+        }
+    }
+
+    @Test fun aStateKeyWinsOverALegacyKindKey() {
+        val c = LiveContent.fromMap(taskDone + ("kind" to "running"))!!
+        assertEquals(LiveContent.Kind.DONE, c.kind)
+        assertEquals("claude-code", c.source)
+        assertEquals("1", c.turn)
+    }
+
     @Test fun rejectsWhatDartNeverSends() {
         assertNull(LiveContent.fromMap(null))
         assertNull(LiveContent.fromMap(running - "title"))
         assertNull(LiveContent.fromMap(running + ("title" to "  ")))
         assertNull(LiveContent.fromMap(running + ("kind" to "sleeping")))
+        assertNull(LiveContent.fromMap(running + ("state" to "sleeping")))
         // Phone control is native's alone: Dart can't post a 「正在操作手机」.
         assertNull(LiveContent.fromMap(running + ("kind" to "phone")))
     }
@@ -66,12 +101,29 @@ class LiveContentTest {
         assertFalse(done.busy)
     }
 
-    @Test fun phoneControlOutranksTheAgent() {
+    @Test fun theTwoWaitsBothShowTheirWord() {
+        val approval = LiveContent.fromMap(running + ("state" to "waitingApproval") + ("chip" to "待审批"))!!
+        val input = LiveContent.fromMap(running + ("state" to "waitingInput") + ("chip" to "待回答"))!!
+        assertEquals("待审批", approval.chipWords)
+        assertEquals("待回答", input.chipWords)
+    }
+
+    @Test fun phoneControlOutranksBothSources() {
         val agent = LiveContent.fromMap(running)!!
+        val card = LiveContent.fromMap(taskDone)!!
         val phone = LiveContent(LiveContent.Kind.PHONE, "DSH 正在操作手机", "点击「发送」", "操作中", "DSH 正在操作手机")
-        assertSame(phone, LiveContent.pick(phone, agent))
-        assertSame(agent, LiveContent.pick(null, agent))
-        assertNull(LiveContent.pick(null, null))
+        assertSame(phone, LiveContent.pick(taskCard = card, agent = agent, phone = phone))
+        // Absent phone: the task card outranks the pet mood.
+        assertSame(card, LiveContent.pick(taskCard = card, agent = agent, phone = null))
+        assertSame(agent, LiveContent.pick(taskCard = null, agent = agent, phone = null))
+        assertNull(LiveContent.pick(taskCard = null, agent = null, phone = null))
+    }
+
+    @Test fun theTerminalWindowIsOneHour() {
+        // Spec §3: align the terminal window with iOS's one-hour default. A
+        // finished card stays tappable for an hour, not fifteen seconds.
+        assertEquals(3_600_000L, LiveActivity.ENDING_TIMEOUT_MS)
+        assertEquals(10 * 60_000L, LiveActivity.TIMEOUT_MS)
     }
 
     @Test fun xiaomiFocusTemplate() {

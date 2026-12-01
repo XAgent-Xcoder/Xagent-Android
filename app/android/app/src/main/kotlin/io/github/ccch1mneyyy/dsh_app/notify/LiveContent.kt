@@ -5,9 +5,11 @@ package io.github.ccch1mneyyy.dsh_app.notify
  * status bar chip, the top of the shade, the lock screen), and that HyperOS, ColorOS and MagicOS
  * draw in their islands. Pure, so the JVM tests cover it.
  *
- * Two sources: phone control (native, [LiveActivity] builds it) and the agent's runs (reduced in
- * Dart, `lib/notify/live_activity.dart`, from the same signals as the pet). Phone control wins:
- * DSH driving the phone is what the person must be able to see and stop.
+ * Three sources: phone control (native, [LiveActivity] builds it), the 7-state task card (Dart,
+ * `lib/notify/task_card.dart`, from the real session signals) and the pet mood (Dart,
+ * `lib/notify/live_activity.dart`). Phone control wins: DSH driving the phone is what the person
+ * must be able to see and stop. The task card outranks the pet mood — it is the round's real
+ * state, not the pet's reaction to it.
  */
 data class LiveContent(
     val kind: Kind,
@@ -29,13 +31,21 @@ data class LiveContent(
     val eventId: String? = null,
     /** Phone control: the task its 停止操作 stops (never whichever is selected at tap time). */
     val phoneTaskId: Long? = null,
+    /** The task card's display-only harness name (dsh / claude-code / codex). */
+    val source: String? = null,
+    /** The task card's round id (local turn number or remote runRef). */
+    val turn: String? = null,
 ) {
     enum class Kind(val wire: String) {
         PHONE("phone"),
         WAITING("waiting"),
         RUNNING("running"),
         DONE("done"),
-        FAILED("failed");
+        FAILED("failed"),
+        WAITING_APPROVAL("waitingApproval"),
+        WAITING_INPUT("waitingInput"),
+        STOPPED("stopped"),
+        ENDED("ended");
 
         companion object {
             fun parse(wire: Any?): Kind? = values().firstOrNull { it.wire == wire }
@@ -45,16 +55,45 @@ data class LiveContent(
     /** Still going: an indeterminate bar, refreshed while it lasts. */
     val busy: Boolean get() = kind == Kind.PHONE || kind == Kind.RUNNING
 
-    /** A finish, shown for a moment: posted with a short timeout in case no update follows. */
-    val ending: Boolean get() = kind == Kind.DONE || kind == Kind.FAILED
+    /** A finish, shown for a long window: the card stays tappable until it expires. */
+    val ending: Boolean get() =
+        kind == Kind.DONE ||
+            kind == Kind.FAILED ||
+            kind == Kind.STOPPED ||
+            kind == Kind.ENDED
 
     /** The status bar chip's words; null while a run counts up, so the chip shows its clock. */
     val chipWords: String? get() = if (kind == Kind.RUNNING && sinceMs != null) null else chip
 
     companion object {
-        /** The agent's live activity as Dart sends it; null for a missing or malformed one. */
+        /** What Dart sends on either the `activity` (pet mood, 4-state `kind`) or the `taskCard`
+         *  (real state, 7-state `state`) field; null for a missing or malformed one. `state`
+         *  outranks `kind` when both are present. Phone is native's alone and is rejected here. */
         fun fromMap(m: Map<*, *>?): LiveContent? {
             m ?: return null
+            // The 7-state task card arrives on `state` and outranks the legacy `kind`.
+            (m["state"] as? String)?.let { state ->
+                val parsed = Kind.parse(state) ?: return null
+                if (parsed == Kind.PHONE) return null
+                val title = (m["title"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+                fun str(key: String, max: Int) = (m[key] as? String)?.takeIf { it.isNotEmpty() }?.take(max)
+                return LiveContent(
+                    kind = parsed,
+                    title = title.take(TITLE_MAX),
+                    text = str("text", TEXT_MAX).orEmpty(),
+                    chip = str("chip", CHIP_MAX),
+                    publicText = str("publicText", TEXT_MAX) ?: title.take(TITLE_MAX),
+                    sinceMs = (m["sinceMs"] as? Number)?.toLong()?.takeIf { it > 0 },
+                    packId = str("packId", 64)?.takeIf { it != "none" },
+                    mood = str("mood", 32) ?: "idle",
+                    sessionId = str("sessionId", 200),
+                    host = str("host", 400),
+                    eventId = str("eventId", 200),
+                    source = str("source", 32),
+                    turn = str("turn", 64),
+                )
+            }
+            // The legacy 4-state pet mood arrives on `kind`.
             val kind = Kind.parse(m["kind"])?.takeIf { it != Kind.PHONE } ?: return null
             val title = (m["title"] as? String)?.takeIf { it.isNotBlank() } ?: return null
             fun str(key: String, max: Int) = (m[key] as? String)?.takeIf { it.isNotEmpty() }?.take(max)
@@ -73,8 +112,9 @@ data class LiveContent(
             )
         }
 
-        /** Phone control first, then the agent. */
-        fun pick(phone: LiveContent?, agent: LiveContent?): LiveContent? = phone ?: agent
+        /** Phone control first, then the task card, then the pet mood. */
+        fun pick(taskCard: LiveContent?, agent: LiveContent?, phone: LiveContent?): LiveContent? =
+            phone ?: taskCard ?: agent
 
         const val TITLE_MAX = 80
         const val TEXT_MAX = 160

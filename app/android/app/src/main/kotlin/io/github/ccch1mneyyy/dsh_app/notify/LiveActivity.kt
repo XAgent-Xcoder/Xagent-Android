@@ -55,13 +55,16 @@ object LiveActivity {
     private const val K_ENABLED = "enabled"
     private const val MIN_GAP_MS = 600L
     private const val REFRESH_MS = 4 * 60_000L
-    private const val TIMEOUT_MS = 10 * 60_000L
-    private const val ENDING_TIMEOUT_MS = 15_000L
+    /** While a round is still going: re-post, self-time-out if nothing updates. */
+    internal const val TIMEOUT_MS = 10 * 60_000L
+    /** A finished card stays tappable for an hour (spec §3, aligned with iOS). */
+    internal const val ENDING_TIMEOUT_MS = 3_600_000L
     private const val PORTRAIT_DP = 64
 
     private val handler: Handler by lazy { Handler(HandlerThread("dsh-live").apply { start() }.looper) }
 
     @Volatile private var app: Context? = null
+    @Volatile private var taskCard: LiveContent? = null
     @Volatile private var agent: LiveContent? = null
     @Volatile private var packId: String? = null
 
@@ -83,13 +86,15 @@ object LiveActivity {
 
     /**
      * Dart's part: whether the live activity is on ([enabled], kept for phone control while no
-     * engine runs), the pet pack the pictures come from, and what the agent is doing (null: nothing).
+     * engine runs), the pet pack the pictures come from, the 7-state task card ([taskCard]; the
+     * round's real state, preferred over the pet's mood [agent]) — one of them may be null.
      */
-    fun update(context: Context, enabled: Boolean, packId: String?, agent: LiveContent?) {
+    fun update(context: Context, enabled: Boolean, packId: String?, taskCard: LiveContent?, agent: LiveContent?) {
         val ctx = attach(context)
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(K_ENABLED, true) != enabled) prefs.edit().putBoolean(K_ENABLED, enabled).apply()
         this.packId = packId?.takeIf { it.isNotEmpty() && it != "none" }
+        this.taskCard = taskCard
         this.agent = agent
         refresh(ctx)
     }
@@ -154,8 +159,9 @@ object LiveActivity {
 
     private fun apply() {
         val ctx = app ?: return
-        val content = if (enabled(ctx) && (canPromote(ctx) || XiaomiFocus.allowed(ctx))) {
-            LiveContent.pick(phoneContent(ctx), agent)
+        val promotable = enabled(ctx) && (canPromote(ctx) || XiaomiFocus.allowed(ctx))
+        val content = if (enabled(ctx)) {
+            LiveContent.pick(taskCard, agent, phoneContent(ctx))
         } else {
             null
         }
@@ -167,7 +173,7 @@ object LiveActivity {
             return
         }
         if (content == shown) return
-        runCatching { post(ctx, content) }.onFailure { return }
+        runCatching { post(ctx, content, promotable) }.onFailure { return }
         posted = true
         shown = content
         postedAt = SystemClock.elapsedRealtime()
@@ -195,7 +201,7 @@ object LiveActivity {
         )
     }
 
-    private fun post(ctx: Context, c: LiveContent) {
+    private fun post(ctx: Context, c: LiveContent, promotable: Boolean) {
         val nm = nm(ctx)
         ensureChannel(ctx, nm)
         val color = ThemeAccent.notificationColor(ctx)
@@ -212,7 +218,9 @@ object LiveActivity {
             .setPublicVersion(publicVersion(ctx, c, color))
             .setContentIntent(openIntent(ctx, c))
             .setTimeoutAfter(if (c.ending) ENDING_TIMEOUT_MS else TIMEOUT_MS)
-            .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+        // Ask for a Live Update only where this phone would take one. Else the card is a plain
+        // ongoing notification — still posted, so a finished round stays reachable (spec §3).
+        if (promotable) builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
         val since = c.sinceMs
         if (since != null && !c.ending) builder.setWhen(since).setShowWhen(true).setUsesChronometer(true) else builder.setShowWhen(false)
         picture?.let(builder::setLargeIcon)

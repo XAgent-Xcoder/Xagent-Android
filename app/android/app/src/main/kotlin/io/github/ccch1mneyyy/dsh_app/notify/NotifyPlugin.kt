@@ -149,6 +149,7 @@ class NotifyPlugin :
                     appContext,
                     enabled = call.argument<Boolean>("enabled") != false,
                     packId = call.argument<String>("packId"),
+                    taskCard = LiveContent.fromMap(call.argument<Map<*, *>>("taskCard")),
                     agent = LiveContent.fromMap(call.argument<Map<*, *>>("activity")),
                 )
                 result.success(null)
