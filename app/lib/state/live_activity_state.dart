@@ -5,13 +5,17 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/l10n.dart';
+import '../notify/chat_alerts.dart' show TurnOutcome;
 import '../notify/live_activity.dart';
+import '../notify/task_card.dart';
 import '../pets/pet_signals.dart';
 import '../pets/pet_state.dart';
 import 'android_features.dart';
 import 'notify_state.dart';
 
 export '../notify/live_activity.dart';
+export '../notify/task_card.dart' show TaskCard, TaskCardOwner;
 
 /// Titles seen running or focused, so a finished conversation keeps its name.
 final _liveTitlesProvider = Provider<Map<PetTarget, String>>((ref) => <PetTarget, String>{});
@@ -42,6 +46,7 @@ final livePushProvider = Provider<LivePush>((ref) {
     enabled: enabled,
     packId: ref.watch(petStateProvider.select((s) => s.packId == noPetId ? null : s.packId)),
     activity: enabled ? ref.watch(liveActivityProvider) : null,
+    taskCard: enabled ? ref.watch(taskCardProvider) : null,
   );
 });
 
@@ -59,6 +64,74 @@ final liveActivityBridgeProvider = Provider<void>((ref) {
     unawaited(ref.read(notifyChannelProvider).live(next));
   }, fireImmediately: true);
 });
+
+// ── The task card (7-state, parallel to the pet mood) ──────────────────────
+// lib/notify/task_card.dart defines the value and the pure reducer; these two
+// controllers wire it to the app's signals and to `dsh/notify`.
+
+/// Each connected session's last real turn result, keyed by sessionId.
+/// Written by `ChatAlertsController._onAlert` (the one alert choke point)
+/// and read by [taskCardOwnerProvider]: without it, a finished round would
+/// look like "still running" to the card.
+class TaskOutcomesController extends Notifier<Map<String, TurnOutcome>> {
+  @override
+  Map<String, TurnOutcome> build() => const {};
+
+  /// Record one session's turn result; `null` clears it (a new round starts).
+  void record(String sessionId, TurnOutcome? outcome) {
+    if (outcome == null) {
+      state = Map.of(state)..remove(sessionId);
+    } else {
+      state = {...state, sessionId: outcome};
+    }
+  }
+}
+
+final taskOutcomesProvider = NotifierProvider<TaskOutcomesController, Map<String, TurnOutcome>>(
+  TaskOutcomesController.new,
+);
+
+/// The 7-state card for the tracked (sticky) session. Reduces [TaskCardOwner]
+/// over the pet's own signals; the target only moves when the phone opens
+/// another running session (spec §1) — a late event never steals the card.
+///
+/// The sticky owner is kept in [_owner], not [state], because a Riverpod
+/// Notifier's build() runs before its state exists — reading it there throws.
+class TaskCardOwnerController extends Notifier<TaskCardOwner> {
+  TaskCardOwner _owner = const TaskCardOwner();
+
+  @override
+  TaskCardOwner build() {
+    ref.watch(petSignalsProvider);
+    ref.watch(taskOutcomesProvider);
+    final signals = ref.read(petSignalsProvider);
+    _owner = reduceTaskCard(
+      owner: _owner,
+      runs: signals.runs,
+      pending: signals.pending,
+      focus: signals.focus,
+      outcomes: ref.read(taskOutcomesProvider),
+      chipOf: (s) => switch (s) {
+        TaskState.running => appL10n.taskRunning,
+        TaskState.waitingApproval => appL10n.taskWaitingApproval,
+        TaskState.waitingInput => appL10n.taskWaitingInput,
+        TaskState.done => appL10n.taskDone,
+        TaskState.failed => appL10n.taskFailed,
+        TaskState.stopped => appL10n.taskStopped,
+        TaskState.ended => appL10n.taskEnded,
+      },
+      publicText: appL10n.taskPublic,
+    );
+    return _owner;
+  }
+}
+
+final taskCardOwnerProvider = NotifierProvider<TaskCardOwnerController, TaskCardOwner>(
+  TaskCardOwnerController.new,
+);
+
+/// The 7-state task card to ship with [livePushProvider]; null: nothing.
+final taskCardProvider = Provider<TaskCard?>((ref) => ref.watch(taskCardOwnerProvider).card);
 
 /// What the phone offers; re-read with `ref.invalidate` when the app comes back.
 final liveSystemStatusProvider = FutureProvider<LiveSystemStatus>(

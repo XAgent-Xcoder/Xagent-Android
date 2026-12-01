@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../state/hosts_state.dart';
 import 'live_activity.dart';
+import 'task_card.dart';
 
 /// Whether the system lets DSH's chat notifications through.
 class NotifySystemStatus {
@@ -213,23 +214,31 @@ class NotifyAction {
 }
 
 /// What the live activity is told: whether it is on, the pet whose pictures
-/// it shows, and what the agent does ([LiveActivity]; null: nothing).
+/// it shows, what the agent does ([LiveActivity]; null: nothing), and the
+/// 7-state task card ([TaskCard]; null: nothing) — a parallel source to the
+/// pet mood, consumed by the Kotlin renderer.
 @immutable
 class LivePush {
-  const LivePush({required this.enabled, this.packId, this.activity});
+  const LivePush({required this.enabled, this.packId, this.activity, this.taskCard});
 
   final bool enabled;
   final String? packId;
   final LiveActivity? activity;
+  final TaskCard? taskCard;
 
-  Map<String, Object?> toMap() => {'enabled': enabled, 'packId': ?packId, 'activity': ?activity?.toMap()};
+  Map<String, Object?> toMap() =>
+      {'enabled': enabled, 'packId': ?packId, 'activity': ?activity?.toMap(), 'taskCard': ?taskCard?.toMap()};
 
   @override
   bool operator ==(Object other) =>
-      other is LivePush && other.enabled == enabled && other.packId == packId && other.activity == activity;
+      other is LivePush &&
+      other.enabled == enabled &&
+      other.packId == packId &&
+      other.activity == activity &&
+      other.taskCard == taskCard;
 
   @override
-  int get hashCode => Object.hash(enabled, packId, activity);
+  int get hashCode => Object.hash(enabled, packId, activity, taskCard);
 }
 
 /// What the phone offers the live activity.
