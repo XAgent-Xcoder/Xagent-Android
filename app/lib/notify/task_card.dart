@@ -9,6 +9,9 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../pets/pet_mood.dart' show PetPending;
+import 'chat_alerts.dart' show AlertKind, TurnOutcome;
+
 /// The seven real states a round passes through (spec §3 table).
 enum TaskState {
   running,
@@ -112,4 +115,32 @@ class TaskCard {
 
   @override
   String toString() => 'TaskCard($state "$title" · $chip)';
+}
+
+/// Map one target's signals to its state (spec §3), or null: no card.
+///
+/// Precedence, first match wins: an open request (the round still waits on the
+/// person), then the round's real result, then still-running, then a confirmed
+/// end whose result is unknown (a network drop — never a fabricated done or
+/// failed). A network drop itself must not mint a terminal: [endedUnknown] is
+/// set by the caller only when it has seen the round stop but has no result.
+TaskState? taskStateOf({
+  required bool running,
+  PetPending? pending,
+  TurnOutcome? outcome,
+  bool endedUnknown = false,
+}) {
+  if (pending != null) {
+    return pending.question ? TaskState.waitingInput : TaskState.waitingApproval;
+  }
+  if (outcome != null) {
+    return switch (outcome.kind) {
+      AlertKind.done => TaskState.done,
+      AlertKind.stopped => TaskState.stopped,
+      _ => TaskState.failed,
+    };
+  }
+  if (running) return TaskState.running;
+  if (endedUnknown) return TaskState.ended;
+  return null;
 }

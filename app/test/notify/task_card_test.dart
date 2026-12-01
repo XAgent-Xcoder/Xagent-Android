@@ -5,8 +5,17 @@
 // Task 1 pins the value type and its wire shape; Task 2 the state mapping;
 // Task 3 the sticky target ownership.
 
+import 'package:dsh_app/notify/chat_alerts.dart' show TurnOutcome;
 import 'package:dsh_app/notify/task_card.dart';
+import 'package:dsh_app/pets/pet_mood.dart' show PetPending;
+import 'package:dsh_app/state/hosts_state.dart' show HostRef;
+import 'package:dsh_client/dsh_client.dart' show TurnEndReason;
 import 'package:flutter_test/flutter_test.dart';
+
+PetPending _req({HostRef host = HostRef.local, String session = 's', bool question = false, String key = 'k'}) =>
+    PetPending(host: host, sessionId: session, key: key, question: question);
+
+TurnOutcome _outcome(String kind, {int turn = 1}) => TurnOutcome(seq: 1, reason: TurnEndReason(kind), turn: turn);
 
 void main() {
   test('TaskCard exposes the seven states and a terminal flag', () {
@@ -59,5 +68,37 @@ void main() {
     expect(a, equals(b));
     expect(a.hashCode, b.hashCode);
     expect(a, isNot(equals(TaskCard(state: TaskState.done, host: 'h', sessionId: 's'))));
+  });
+
+  group('taskStateOf precedence', () {
+    test('an open approval beats a stale terminal outcome', () {
+      expect(taskStateOf(running: false, pending: _req(question: false), outcome: _outcome('completed')), TaskState.waitingApproval);
+    });
+
+    test('an open question maps to waitingInput', () {
+      expect(taskStateOf(running: false, pending: _req(question: true)), TaskState.waitingInput);
+    });
+
+    test('a terminal outcome wins when no request is open', () {
+      expect(taskStateOf(running: false, outcome: _outcome('completed')), TaskState.done);
+      expect(taskStateOf(running: false, outcome: _outcome('aborted')), TaskState.stopped);
+      expect(taskStateOf(running: false, outcome: _outcome('error')), TaskState.failed);
+    });
+
+    test('max-tokens is shown as done, not failed (spec §4.1)', () {
+      expect(taskStateOf(running: false, outcome: _outcome('max-tokens')), TaskState.done);
+    });
+
+    test('a network drop with no result is ended, never a fake done', () {
+      expect(taskStateOf(running: false, endedUnknown: true), TaskState.ended);
+    });
+
+    test('running with nothing else is running', () {
+      expect(taskStateOf(running: true), TaskState.running);
+    });
+
+    test('nothing at all is no card', () {
+      expect(taskStateOf(running: false), isNull);
+    });
   });
 }
