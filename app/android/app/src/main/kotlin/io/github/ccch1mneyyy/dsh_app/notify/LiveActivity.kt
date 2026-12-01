@@ -206,8 +206,20 @@ object LiveActivity {
         ensureChannel(ctx, nm)
         val color = ThemeAccent.notificationColor(ctx)
         val picture = c.packId?.let { portraitOf(ctx, it, c.mood) }
+        // Task card: the white brand X as the status-bar icon, the tinted state
+        // template as the large icon. Pet path keeps the existing small icon and portrait.
+        val stateIcon = c.stateIconRes()
+        val tint = c.statusColor()
+        val smallIcon = if (stateIcon != null) R.drawable.xagent_mono else R.drawable.ic_stat_dsh
+        val largeIcon = if (stateIcon != null) {
+            val icon = Icon.createWithResource(ctx, stateIcon)
+            if (tint != null && Build.VERSION.SDK_INT >= 28) icon.setColorState(tint)
+            icon
+        } else {
+            picture?.let(Icon::createWithBitmap) ?: Icon.createWithResource(ctx, R.mipmap.ic_launcher)
+        }
         val builder = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_dsh)
+            .setSmallIcon(smallIcon)
             .setColor(color)
             .setContentTitle(c.title)
             .setContentText(c.text.ifEmpty { null })
@@ -223,7 +235,7 @@ object LiveActivity {
         if (promotable) builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
         val since = c.sinceMs
         if (since != null && !c.ending) builder.setWhen(since).setShowWhen(true).setUsesChronometer(true) else builder.setShowWhen(false)
-        picture?.let(builder::setLargeIcon)
+        builder.setLargeIcon(largeIcon)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             builder.setStyle(
                 if (c.busy) {
@@ -247,8 +259,7 @@ object LiveActivity {
             )
             builder.addAction(Notification.Action.Builder(null, AppStrings.get(ctx, R.string.service_stop_phone), stop).build())
         }
-        val icon = picture?.let(Icon::createWithBitmap) ?: Icon.createWithResource(ctx, R.mipmap.ic_launcher)
-        XiaomiFocus.apply(ctx, builder, c, icon)
+        XiaomiFocus.apply(ctx, builder, c, largeIcon)
         nm.notify(ID, builder.build())
     }
 

@@ -35,6 +35,8 @@ data class LiveContent(
     val source: String? = null,
     /** The task card's round id (local turn number or remote runRef). */
     val turn: String? = null,
+    /** True when this content came from the 7-state `taskCard` field, not the pet mood. */
+    val isTaskCard: Boolean = false,
 ) {
     enum class Kind(val wire: String) {
         PHONE("phone"),
@@ -65,6 +67,42 @@ data class LiveContent(
     /** The status bar chip's words; null while a run counts up, so the chip shows its clock. */
     val chipWords: String? get() = if (kind == Kind.RUNNING && sinceMs != null) null else chip
 
+    /**
+     * The state template PNG as a drawable resource id, tinted at runtime.
+     * Task cards only; the pet path keeps its own portrait.
+     */
+    fun stateIconRes(): Int? {
+        if (!isTaskCard) return null
+        return when (kind) {
+            Kind.RUNNING -> R.drawable.state_running
+            Kind.WAITING_APPROVAL -> R.drawable.state_approval
+            Kind.WAITING_INPUT -> R.drawable.state_question
+            Kind.DONE -> R.drawable.state_done
+            Kind.FAILED -> R.drawable.state_failed
+            Kind.STOPPED -> R.drawable.state_stopped
+            Kind.ENDED -> R.drawable.state_ended
+            else -> null
+        }
+    }
+
+    /**
+     * The ARGB tint for [stateIconRes], matching the iOS live-activity spec.
+     * Task cards only.
+     */
+    fun statusColor(): Int? {
+        if (!isTaskCard) return null
+        return when (kind) {
+            Kind.RUNNING -> 0xFF5CBFFF.toInt()
+            Kind.WAITING_APPROVAL -> 0xFFFFC74D.toInt()
+            Kind.WAITING_INPUT -> 0xFFC79AFF.toInt()
+            Kind.DONE -> 0xFF5BE68C.toInt()
+            Kind.FAILED -> 0xFFFF8C80.toInt()
+            Kind.STOPPED -> 0xFFD9D9D9.toInt()
+            Kind.ENDED -> 0xFF999999.toInt()
+            else -> null
+        }
+    }
+
     companion object {
         /** What Dart sends on either the `activity` (pet mood, 4-state `kind`) or the `taskCard`
          *  (real state, 7-state `state`) field; null for a missing or malformed one. `state`
@@ -91,6 +129,7 @@ data class LiveContent(
                     eventId = str("eventId", 200),
                     source = str("source", 32),
                     turn = str("turn", 64),
+                    isTaskCard = true,
                 )
             }
             // The legacy 4-state pet mood arrives on `kind`.
