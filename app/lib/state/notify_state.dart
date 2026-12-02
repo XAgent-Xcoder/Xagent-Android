@@ -19,6 +19,7 @@ import 'bots_state.dart';
 import 'chat_state.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
+import 'live_activity_state.dart' show taskOutcomesProvider;
 import 'phone_turn_end.dart';
 import 'phone_state.dart' show phoneChannelProvider;
 import 'sessions_state.dart';
@@ -599,6 +600,21 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
         identical(_trackers[alert.host]?.$2, attached.$2) &&
         identical(attached.$1.client.mux.generation, generation) &&
         attached.$2.source.connected;
+    // Terminal alerts (done/failed/stopped) carry the turn-end's real reason,
+    // seq, and turn. Record them so the task-card reducer sees the round's
+    // actual result — without this, a finished round looks like it is still
+    // running to the card. New runs clear the entry (spec §4.2: a live run
+    // supersedes any outcome of the same session).
+    if (alert.endSeq != null && alert.turnEndKind != null) {
+      ref.read(taskOutcomesProvider.notifier).record(
+        alert.sessionId,
+        TurnOutcome(
+          seq: alert.endSeq!,
+          reason: TurnEndReason(alert.turnEndKind!),
+          turn: alert.turn,
+        ),
+      );
+    }
     if (_offerPhonePrompt(alert)) return;
     // The turn that drove the phone: its overlay closes and the app may come
     // back to the conversation first (state/phone_turn_end.dart); the alert

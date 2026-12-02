@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/live_activity_state.dart' show taskOutcomesProvider;
 import 'package:dsh_app/state/notify_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -393,6 +394,11 @@ void main() {
       await settle();
       expect(channel.shown, isEmpty);
       expect(container.read(chatAlertsProvider), isNull);
+      // The turn's result reaches the task-card reducer.
+      final recorded = container.read(taskOutcomesProvider)['s1'];
+      expect(recorded, isNotNull);
+      expect(recorded!.seq, 8);
+      expect(recorded.reason.kind, 'completed');
       await foreground(false);
       expect(channel.shown, isEmpty, reason: 'only pending requests are recovered');
     });
