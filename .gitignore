@@ -14,6 +14,7 @@ runtime/.build-*.log
 app/build/
 # IDE project state (Android Studio / IntelliJ)
 .idea/
+.DS_Store
 # Gradle writes reports (problems-report.html) here even though Flutter moves the build dir
 app/android/build/
 # build outputs never belong in git
