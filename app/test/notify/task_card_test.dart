@@ -140,6 +140,27 @@ void main() {
       expect(o.card?.chip, 'running');
     });
 
+    test('adopts a session the phone opened that the host reports running, even when the page has not flagged it (spec §1 本机 DSH 同样卡片)', () {
+      // The page transcript lags (or the run is the host's, seen by the pet's
+      // clock already): the card must adopt on the host-level run, not only on
+      // the page-level focus.running — else the island shows the pet paw, not
+      // the brand X, for a running session the phone opened.
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1', running: false));
+      expect(o.card?.sessionId, 's1');
+      expect(o.card?.state, TaskState.running);
+      expect(o.card?.host, _h1.encode());
+    });
+
+    test('an opened-but-idle session the host does not run never adopts (the 从未打开 boundary is preserved)', () {
+      // No host run for the focused session: the page's idle focus must not
+      // mint a card on its own, and a host run elsewhere (never opened here)
+      // must not adopt either.
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 'other')], focus: _focus(_h1, 's1', running: false));
+      expect(o.card, isNull);
+      final o2 = step(const TaskCardOwner(), focus: _focus(_h1, 's1', running: false));
+      expect(o2.card, isNull);
+    });
+
     test('transfers to another running session when the phone switches (spec §1)', () {
       final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
       final o2 = step(o1, runs: [_run(_h1, 's1'), _run(_h1, 's2')], focus: _focus(_h1, 's2'));

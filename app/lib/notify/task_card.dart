@@ -196,7 +196,18 @@ TaskCardOwner reduceTaskCard({
   HostRef? targetHost = owner.card != null ? HostRef.decode(owner.card!.host) : null;
   String? targetSession = owner.card?.sessionId;
 
-  if (focus != null && focus.running) {
+  // A focus the phone opened is tracked for the whole session lifecycle, not
+  // only while the page flags it running. The chat page's `s.running` lags the
+  // host's own `SessionStatusEvent` (a remote session that was already running
+  // when the phone opened it, a run surfaced by a subagent root, a turn that
+  // has ended but a terminal outcome is not yet in), so the page alone can
+  // never adopt the card — the island would fall back to the pet paw. The
+  // host-level `runs` already knows this conversation, so adopt on it; the
+  // pending and outcome signals carry the rest. An opened session that
+  // neither runs on the host nor waits on a request nor has a result yields no
+  // card: the 从未打开 boundary is the `focus != null` guard, not `running`.
+  final focusKnown = focus != null && (focus.running || runs.any((r) => r.root == focus.sessionId && r.host == focus.host));
+  if (focusKnown) {
     targetHost = focus.host;
     targetSession = focus.sessionId;
   }
