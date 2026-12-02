@@ -48,7 +48,7 @@ PNPM_VERSION="${PNPM_VERSION:-11.28.5}"
 # dist.integrity of pnpm-$PNPM_VERSION.tgz, identical on registry.npmjs.org and npmmirror
 PNPM_INTEGRITY="${PNPM_INTEGRITY:-sha512-SEVj0wtMKtJ8tIqpT/KzAtvOvI/2vyiBbCWJiG4UbOf3bzVPO8GkOOb16XaMMCqgpvet2CMpA81M+BQmy8FNng==}"
 UBUNTU_VERSION="${UBUNTU_VERSION:-24.04.5}"
-PROOT_VERSION="5.1.107.102"
+PROOT_VERSION="5.1.107.104"
 TALLOC_VERSION="2.5.0"
 SHMEM_VERSION="0.7"
 UBUNTU_EXTRA="${UBUNTU_EXTRA:-tzdata ca-certificates git}"   # extra noble debs (+ dependency closure)
@@ -72,22 +72,24 @@ PBS_MIRROR="https://registry.npmmirror.com/-/binary/python-build-standalone"
 
 # sha256 pins, cross-checked against cdimage.ubuntu.com / nodejs.org / the Termux Packages
 # index. Unpinned version overrides still resolve the upstream checksum metadata.
-declare -A PIN=(
-  [ubuntu-base-24.04.5-base-arm64.tar.gz]=a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2
-  [ubuntu-base-24.04.5-base-amd64.tar.gz]=e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86
-  [node-v24.22.1-linux-arm64.tar.xz]=dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e
-  [node-v24.22.1-linux-x64.tar.xz]=6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6
-  [proot_5.1.107.102_aarch64.deb]=10a394b585c2fc2b2c8502544f4e5f1be581dc8bfff79e8ba62f16207423e030
-  [proot_5.1.107.102_x86_64.deb]=2497064226c15971be8131c7facead94a06c225347796326a383c832dca57758
-  [libtalloc_2.5.0_aarch64.deb]=556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7
-  [libtalloc_2.5.0_x86_64.deb]=b8c6d95f20075dc1f9ec6573575b2444e8d526e48e0d8d6d5cf4e071e6e06530
-  [libandroid-shmem_0.7_aarch64.deb]=0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6
-  [libandroid-shmem_0.7_x86_64.deb]=ffa9e4c87467b158b148d0ff92dda796aa038276c2075af3269cdcdb06f25797
-  [cpython-3.12.15+20261021-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz]=b4567aa5a11f51b540c4dfd9e082ebf23e554f8ac17b85caa6cea23e83693394
-  [cpython-3.12.15+20261021-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz]=6d7521138fd33afddc1ccd08abb007d9a2829e38117c2576f9efdc0ec73ce772
-  # GPL-2.0 source of the proot binary (same archive Termux's build recipe pins); used for COPYING.
-  [proot-v5.1.107.102.zip]=30d12a6e2cc4147123756ff58edea262d3083bbc238c12d0ab9b39e3d1c40852
-)
+# (case lookup, not declare -A: this script must run on macOS's bash 3.2 under set -u.)
+pin_of() {
+  case "$1" in
+    ubuntu-base-24.04.5-base-arm64.tar.gz) printf '%s' a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2 ;;
+    ubuntu-base-24.04.5-base-amd64.tar.gz) printf '%s' e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86 ;;
+    node-v24.22.1-linux-arm64.tar.xz) printf '%s' dbabf7a1cbf947e6059ffad2c27b80041db97dea1e553b62afdee7f13fca336e ;;
+    node-v24.22.1-linux-x64.tar.xz) printf '%s' 6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6 ;;
+    proot_5.1.107.104_aarch64.deb) printf '%s' deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db ;;
+    proot_5.1.107.104_x86_64.deb) printf '%s' 4d921259207f8eb12e454771de21591427233a8a06cdd1352a33673d658d0eef ;;
+    libtalloc_2.5.0_aarch64.deb) printf '%s' 556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7 ;;
+    libtalloc_2.5.0_x86_64.deb) printf '%s' b8c6d95f20075dc1f9ec6573575b2444e8d526e48e0d8d6d5cf4e071e6e06530 ;;
+    libandroid-shmem_0.7_aarch64.deb) printf '%s' 0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6 ;;
+    libandroid-shmem_0.7_x86_64.deb) printf '%s' ffa9e4c87467b158b148d0ff92dda796aa038276c2075af3269cdcdb06f25797 ;;
+    cpython-3.12.15+20261021-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz) printf '%s' b4567aa5a11f51b540c4dfd9e082ebf23e554f8ac17b85caa6cea23e83693394 ;;
+    cpython-3.12.15+20261021-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz) printf '%s' 6d7521138fd33afddc1ccd08abb007d9a2829e38117c2576f9efdc0ec73ce772 ;;
+    proot-v5.1.107.104.zip) printf '%s' 7d4886c519b743afcdb30a0b796038c7bf58ecd3447e9edb517062ba3ca15de8 ;;
+  esac
+}
 
 log() { printf '\033[1;34m[runtime %s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
 die() { printf '\033[1;31m[runtime] error:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -136,11 +138,6 @@ fetch() {
     [[ "$got" == "$want" ]] || { rm -f "$dest.part"; die "sha256 mismatch for $dest: got $got want $want"; }
   fi
   mv "$dest.part" "$dest" || { rm -f "$dest.part"; die "cannot publish download $dest"; }
-}
-
-pin_of() {
-  local name="$1"
-  if [[ -n "${PIN[$name]:-}" ]]; then printf '%s' "${PIN[$name]}"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -312,7 +309,7 @@ install_dsh() {  # $1 = npm cpu, $2 = prefix dir
     # npm nests an exact-pinned dependency in every dependent when another version wins the top
     # level (0.2.1-rc.2: 50 copies of zod 4.4.3, ~26k files). Pin those as direct dependencies so
     # one copy is hoisted, then reinstall.
-    local -a hoist=(); mapfile -t hoist < <("${PY[@]}" hoist-candidates "$prefix/package-lock.json")
+    local -a hoist=(); local h; while IFS= read -r h; do hoist+=("$h"); done < <("${PY[@]}" hoist-candidates "$prefix/package-lock.json")
     if [[ ${#hoist[@]} -gt 0 ]]; then
       log "hoisting duplicated exact dependencies: ${hoist[*]}"
       PATH="$bin:$PATH" npm install "${npm_flags[@]}" --save-exact "@deepseek-ai/dsh@$DSH_VERSION" "${hoist[@]}"
@@ -382,7 +379,7 @@ build_abi() {
   base="$(ubuntu_base "$ubuntu_arch")"
   node="$(node_dist "$node_arch")"
   ubuntu_extra_debs "$ubuntu_arch" "$base" > "$work/extra-debs.txt"   # set -e aborts on any failure inside
-  local -a extra_debs=(); mapfile -t extra_debs < "$work/extra-debs.txt"
+  local -a extra_debs=(); local ed; while IFS= read -r ed; do extra_debs+=("$ed"); done < "$work/extra-debs.txt"
   [[ ${#extra_debs[@]} -gt 0 ]] || die "Ubuntu package resolution produced nothing"
   local python; python="$(python_dist "$termux_arch")"
   proot_deb="$(termux_deb proot "$PROOT_VERSION" "$termux_arch")"
