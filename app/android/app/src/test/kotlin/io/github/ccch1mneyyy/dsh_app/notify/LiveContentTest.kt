@@ -101,6 +101,16 @@ class LiveContentTest {
         assertFalse(done.busy)
     }
 
+    @Test fun aRunningTaskCardStillNamesItsState() {
+        // A pet run's clock takes the chip's place while it counts up; a task card's state word
+        // is the point of the compact island, so it stays on even with a chronometer running.
+        val card = LiveContent.fromMap(taskDone + ("state" to "running") + ("chip" to "工作中") + ("sinceMs" to 1_793_000_000_000L))!!
+        assertTrue(card.isTaskCard)
+        assertEquals("工作中", card.chipWords)
+        // The same clock on the pet path suppresses the word.
+        assertNull(LiveContent.fromMap(running)!!.chipWords)
+    }
+
     @Test fun theTwoWaitsBothShowTheirWord() {
         val approval = LiveContent.fromMap(running + ("state" to "waitingApproval") + ("chip" to "待审批"))!!
         val input = LiveContent.fromMap(running + ("state" to "waitingInput") + ("chip" to "待回答"))!!

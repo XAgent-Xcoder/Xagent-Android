@@ -209,8 +209,10 @@ object LiveActivity {
         ensureChannel(ctx, nm)
         val color = ThemeAccent.notificationColor(ctx)
         val picture = c.packId?.let { portraitOf(ctx, it, c.mood) }
-        // Task card: the white brand X as the status-bar icon, the tinted state
-        // template as the large icon. Pet path keeps the existing small icon and portrait.
+        // Task card: the brand X is the status-bar icon — the compact island shows it (single
+        // colour, the system tints it) beside the state word, matching the iOS island's left side.
+        // The tinted state template is the large icon, visible in the expanded card and lock
+        // screen where the coloured icon earns its place. The pet path keeps its own icon set.
         val stateIcon = c.stateIconRes()
         val tint = c.statusColor()
         val smallIcon = if (stateIcon != null) R.drawable.xagent_mono else R.drawable.ic_stat_dsh

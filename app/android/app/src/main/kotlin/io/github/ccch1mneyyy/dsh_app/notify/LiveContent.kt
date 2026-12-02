@@ -66,8 +66,12 @@ data class LiveContent(
             kind == Kind.STOPPED ||
             kind == Kind.ENDED
 
-    /** The status bar chip's words; null while a run counts up, so the chip shows its clock. */
-    val chipWords: String? get() = if (kind == Kind.RUNNING && sinceMs != null) null else chip
+    /**
+     * The status bar chip's words. The pet's run lets the chip show its clock instead of a word
+     * (`null` while a run counts up); the task card always names its state, even while running —
+     * that word is what the compact island shows next to the brand mark (spec §3, iOS compact form).
+     */
+    val chipWords: String? get() = if (isTaskCard) chip else if (kind == Kind.RUNNING && sinceMs != null) null else chip
 
     /**
      * The state template PNG as a drawable resource id, tinted at runtime.
