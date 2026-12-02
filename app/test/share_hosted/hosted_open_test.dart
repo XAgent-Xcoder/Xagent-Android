@@ -35,7 +35,7 @@ void main() {
   group('landing page', () {
     test('lives on the share host; old github.io links still read', () {
       expect(shareLandingUrl, '$shareHostOrigin/share/');
-      expect(shareLandingUrl, 'https://go.dshtui.com/share/');
+      expect(shareLandingUrl, 'https://agent.xcodex.vip/share/');
       const code = 'abc123.ABCDEFGH';
       for (final base in [shareLandingUrl, ...legacyShareLandingUrls]) {
         final uri = Uri.parse('$base#p=$code');
@@ -44,10 +44,10 @@ void main() {
         expect(ShareLink.find('看看这个 $base#p=$code 很好用')?.code, code, reason: base);
       }
       expect(isLandingUri(Uri.parse('https://ccch1mneyyy.github.io/dsh-go/other/')), isFalse);
-      expect(isLandingUri(Uri.parse('https://go.dshtui.com/c/')), isFalse);
+      expect(isLandingUri(Uri.parse('https://agent.xcodex.vip/c/')), isFalse);
       expect(
         ShareLink.inline(ShareLink.parse(Uri.parse('dshgo://share/plugin?p=$code'))!.kind!, code).webLink,
-        startsWith('https://go.dshtui.com/share/#p='),
+        startsWith('https://agent.xcodex.vip/share/#p='),
       );
     });
   });
@@ -56,25 +56,25 @@ void main() {
     final key = encodeHostedKey(newHostedKey());
 
     test('https and dshgo forms, on our host only', () {
-      expect(parseHostedUrl('dshgo://go.dshtui.com/c/Ab3dE5gH9k#k=$key')?.origin, 'https://go.dshtui.com');
-      expect(isHostedLink(Uri.parse('https://go.dshtui.com/c/Ab3dE5gH9k#k=$key')), isTrue);
-      expect(isHostedLink(Uri.parse('dshgo://go.dshtui.com/c/Ab3dE5gH9k#k=$key')), isTrue);
+      expect(parseHostedUrl('dshgo://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key')?.origin, 'https://agent.xcodex.vip');
+      expect(isHostedLink(Uri.parse('https://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key')), isTrue);
+      expect(isHostedLink(Uri.parse('dshgo://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key')), isTrue);
       expect(isHostedLink(Uri.parse('https://evil.example/c/Ab3dE5gH9k#k=$key')), isFalse);
-      expect(isHostedLink(Uri.parse('https://go.dshtui.com:8443/c/Ab3dE5gH9k#k=$key')), isFalse);
+      expect(isHostedLink(Uri.parse('https://agent.xcodex.vip:8443/c/Ab3dE5gH9k#k=$key')), isFalse);
     });
 
     test('in forwarded text, punctuation and all', () {
-      final url = 'https://go.dshtui.com/c/Ab3dE5gH9k#k=$key';
+      final url = 'https://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key';
       expect(findHostedUrl('「修复登录」· dsh-go 对话\n$url'), Uri.parse(url));
       expect(findHostedUrl('看这个：$url。'), Uri.parse(url));
-      expect(findHostedUrl('dshgo://go.dshtui.com/c/Ab3dE5gH9k#k=$key'), Uri.parse(url));
+      expect(findHostedUrl('dshgo://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key'), Uri.parse(url));
       expect(findHostedUrl('https://evil.example/c/Ab3dE5gH9k#k=$key'), isNull);
-      expect(findHostedUrl('https://go.dshtui.com/c/Ab3dE5gH9k#k=short'), isNull);
-      expect(findHostedUrl('https://go.dshtui.com/share/#p=a.b'), isNull);
+      expect(findHostedUrl('https://agent.xcodex.vip/c/Ab3dE5gH9k#k=short'), isNull);
+      expect(findHostedUrl('https://agent.xcodex.vip/share/#p=a.b'), isNull);
     });
 
     test('a shared text with one goes to its replay, not the composer', () {
-      final url = 'https://go.dshtui.com/c/Ab3dE5gH9k#k=$key';
+      final url = 'https://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key';
       expect(IncomingShare(text: '「修复登录」· dsh-go 对话\n$url').hostedLink, Uri.parse(url));
       expect(
         IncomingShare(
@@ -120,7 +120,7 @@ void main() {
     for (final scheme in ['https', 'dshgo']) {
       testWidgets('$scheme link → replay', (tester) async {
         final links = await pumpHome(tester);
-        links.add(Uri.parse('$scheme://go.dshtui.com/c/M000000001#k=$key'));
+        links.add(Uri.parse('$scheme://agent.xcodex.vip/c/M000000001#k=$key'));
         for (var i = 0; i < 100 && find.byType(ReplayPage).evaluate().isEmpty; i++) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
           await tester.pump();
@@ -128,18 +128,18 @@ void main() {
         await pumpFrames(tester, 6);
         expect(find.byType(ReplayPage), findsOneWidget);
         expect(find.text('修复登录重复提交'), findsWidgets);
-        expect(host.requests.single.url.toString(), 'https://go.dshtui.com/api/v1/c/M000000001');
+        expect(host.requests.single.url.toString(), 'https://agent.xcodex.vip/api/v1/c/M000000001');
       });
     }
 
     testWidgets('a deleted link or a wrong key says so', (tester) async {
       final links = await pumpHome(tester);
-      links.add(Uri.parse('https://go.dshtui.com/c/M000000002#k=$key'));
+      links.add(Uri.parse('https://agent.xcodex.vip/c/M000000002#k=$key'));
       await pumpFrames(tester, 4);
       expect(find.text('链接已过期或被删除'), findsOneWidget);
       expect(find.byType(ReplayPage), findsNothing);
       await tester.pump(const Duration(seconds: 5));
-      links.add(Uri.parse('https://go.dshtui.com/c/M000000001#k=${encodeHostedKey(newHostedKey())}'));
+      links.add(Uri.parse('https://agent.xcodex.vip/c/M000000001#k=${encodeHostedKey(newHostedKey())}'));
       await pumpFrames(tester, 4);
       expect(find.text('链接不完整或已损坏'), findsOneWidget);
       expect(find.byType(ReplayPage), findsNothing);

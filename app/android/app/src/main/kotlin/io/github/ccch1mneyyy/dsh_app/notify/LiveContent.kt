@@ -1,5 +1,7 @@
 package io.github.ccch1mneyyy.dsh_app.notify
 
+import io.github.ccch1mneyyy.dsh_app.R
+
 /**
  * What the live activity says: one ongoing notification Android 16 promotes to a Live Update (the
  * status bar chip, the top of the shade, the lock screen), and that HyperOS, ColorOS and MagicOS

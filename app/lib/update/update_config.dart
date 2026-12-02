@@ -6,7 +6,7 @@
 /// GitHub and the public accelerators, and the rate-limited GitHub API last.
 /// Beta builds carry a channel token (`--dart-define=DSH_BETA_CHANNEL_TOKEN`,
 /// put in by `tooling/build-apk.sh`): they ask the beta channel before all of
-/// that ([UpdateChannel], `go.dshtui.com/beta/update.json`,
+/// that ([UpdateChannel], `agent.xcodex.vip/beta/update.json`,
 /// docs/design/share-links.md) and download from it with the token.
 ///
 /// Build-time overrides (no code change needed):
@@ -38,14 +38,14 @@ Uri githubLatestAsset(String name) => Uri.parse('https://github.com/$updateRepo/
 Uri githubReleaseAsset(String tag, String name) =>
     Uri.parse('https://github.com/$updateRepo/releases/download/$tag/$name');
 
-/// The share host (services/share-worker). It serves the beta channel under
+/// The share host. It serves the beta channel under
 /// `/beta/`; public files come from [updateDownloadOrigin].
-const updateMirrorOrigin = 'https://go.dshtui.com';
+const updateMirrorOrigin = 'https://agent.xcodex.vip';
 
-/// Our public copy of the release files (an R2 bucket): `/update.json`, the
+/// Our public copy of the release files: `/update.json`, the
 /// latest public manifest with absolute asset URLs, and
 /// `/download/<version>/<file>` for every file of every release.
-const updateDownloadOrigin = 'https://dl.dshtui.com';
+const updateDownloadOrigin = 'https://agent.xcodex.vip';
 
 /// The beta channel: `<origin>/beta/update.json` and `<origin>/beta/<version>/<file>`,
 /// both behind `Authorization: Bearer <token>`. The token is compiled into beta

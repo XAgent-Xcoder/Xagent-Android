@@ -110,16 +110,16 @@ void main() {
 
     test('parses hosted links', () {
       final key = encodeHostedKey(newHostedKey());
-      final ref = parseHostedUrl('https://go.dshtui.com/c/Ab3dE5gH9k#k=$key')!;
-      expect(ref.origin, 'https://go.dshtui.com');
+      final ref = parseHostedUrl('https://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key')!;
+      expect(ref.origin, 'https://agent.xcodex.vip');
       expect(ref.id, 'Ab3dE5gH9k');
       expect(ref.key, key);
-      expect(parseHostedUrl('https://go.dshtui.com/c/Ab3dE5gH9k/#k=$key')?.id, 'Ab3dE5gH9k');
-      expect(parseHostedUrl('https://go.dshtui.com/c/Ab3dE5gH9k#k=$key', origin: 'https://s.dshtui.com'), isNull);
-      expect(parseHostedUrl('https://go.dshtui.com/c/Ab3dE5gH9k'), isNull);
-      expect(parseHostedUrl('http://go.dshtui.com/c/Ab3dE5gH9k#k=$key'), isNull);
-      expect(parseHostedUrl('https://go.dshtui.com/c/short#k=$key'), isNull);
-      expect(parseHostedUrl('https://go.dshtui.com/share/#k=$key'), isNull);
+      expect(parseHostedUrl('https://agent.xcodex.vip/c/Ab3dE5gH9k/#k=$key')?.id, 'Ab3dE5gH9k');
+      expect(parseHostedUrl('https://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key', origin: 'https://s.dshtui.com'), isNull);
+      expect(parseHostedUrl('https://agent.xcodex.vip/c/Ab3dE5gH9k'), isNull);
+      expect(parseHostedUrl('http://agent.xcodex.vip/c/Ab3dE5gH9k#k=$key'), isNull);
+      expect(parseHostedUrl('https://agent.xcodex.vip/c/short#k=$key'), isNull);
+      expect(parseHostedUrl('https://agent.xcodex.vip/share/#k=$key'), isNull);
     });
   });
 }

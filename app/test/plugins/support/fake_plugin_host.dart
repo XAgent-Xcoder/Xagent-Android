@@ -155,7 +155,7 @@ List<Override> pluginOverrides(
 
 /// The official market before anything is published (index.json is a 404).
 final emptyOfficialMarket = MarketCatalog(
-  MarketIndex(url: Uri.parse(officialIndexUrl), title: LocalizedText.plain('go.dshtui.com')),
+  MarketIndex(url: Uri.parse(officialIndexUrl), title: LocalizedText.plain('agent.xcodex.vip')),
 );
 
 /// The official fixtures (`fixtures/official-index.json` and

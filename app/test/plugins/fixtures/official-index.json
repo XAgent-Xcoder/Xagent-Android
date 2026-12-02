@@ -14,7 +14,7 @@
       "title": { "en": "Images & video", "zh": "生图生视频" },
       "description": { "en": "Generate images and video in chat", "zh": "在对话里生成图片和视频" },
       "author": "DSH Go",
-      "homepage": "https://go.dshtui.com/p/%40dsh-go%2Fmedia",
+      "homepage": "https://agent.xcodex.vip/p/%40dsh-go%2Fmedia",
       "repository": { "url": "https://github.com/ccch1mneyyy/dsh-media" },
       "metadata": { "category": "media", "keywords": ["生图", "视频", "image", "video"] },
       "versions": [

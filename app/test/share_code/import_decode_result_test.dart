@@ -30,7 +30,7 @@ class _Download extends HostedShareClient {
   Future<Uint8List> download(String url) => reply;
 }
 
-final _hostedUri = Uri.parse('https://go.dshtui.com/c/M000000001#k=${encodeHostedKey(Uint8List(32))}');
+final _hostedUri = Uri.parse('https://agent.xcodex.vip/c/M000000001#k=${encodeHostedKey(Uint8List(32))}');
 
 Future<BuildContext> _pump(WidgetTester tester, {List<Override> overrides = const []}) async {
   usePhoneView(tester);

@@ -99,7 +99,7 @@ void main() {
   });
 
   test('a card draws a code up to version 6, and none past it', () {
-    String link(int bytes) => 'https://go.dshtui.com/share/#p=${'A' * (bytes - 31)}';
+    String link(int bytes) => 'https://agent.xcodex.vip/share/#p=${'A' * (bytes - 31)}';
     // Version 6 is the finest that read in every halved export; 7 is under the line.
     expect(ShareCard.qrSize / (4 * 6 + 17 + 6), greaterThanOrEqualTo(ShareCard.qrMinModule));
     expect(ShareCard.qrSize / (4 * 7 + 17 + 6), lessThan(ShareCard.qrMinModule));

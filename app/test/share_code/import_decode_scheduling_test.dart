@@ -82,7 +82,7 @@ void main() {
         Timer.run(() => observer.eventDelivered = true);
         if (hosted) {
           final key = encodeHostedKey(Uint8List(32));
-          unawaited(openHostedLink(opener, Uri.parse('https://go.dshtui.com/c/M000000001#k=$key')));
+          unawaited(openHostedLink(opener, Uri.parse('https://agent.xcodex.vip/c/M000000001#k=$key')));
         } else {
           unawaited(openShareLink(opener, ShareLink.inline(ShareKind.conversation, code)));
         }

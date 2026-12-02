@@ -8,6 +8,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -212,9 +215,7 @@ object LiveActivity {
         val tint = c.statusColor()
         val smallIcon = if (stateIcon != null) R.drawable.xagent_mono else R.drawable.ic_stat_dsh
         val largeIcon = if (stateIcon != null) {
-            val icon = Icon.createWithResource(ctx, stateIcon)
-            if (tint != null && Build.VERSION.SDK_INT >= 28) icon.setColorState(tint)
-            icon
+            tintStateIcon(ctx, stateIcon, tint)
         } else {
             picture?.let(Icon::createWithBitmap) ?: Icon.createWithResource(ctx, R.mipmap.ic_launcher)
         }
@@ -283,6 +284,22 @@ object LiveActivity {
             ctx, ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+    }
+
+    /**
+     * The state template as a large icon, tinted to the state's color. The iOS templates are
+     * single-color alpha masks, so a Canvas PorterDuff recolor is a faithful stand-in for the
+     * platform's template rendering. [tint] null: uncolored.
+     */
+    private fun tintStateIcon(ctx: Context, res: Int, tint: Int?): Icon {
+        val drawable = androidx.core.content.ContextCompat.getDrawable(ctx, res)
+            ?: return Icon.createWithResource(ctx, res)
+        val bounds = drawable.bounds
+        val bmp = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        tint?.let { drawable.colorFilter = PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }
+        drawable.draw(canvas)
+        return Icon.createWithBitmap(bmp)
     }
 
     /** The pet doing what the activity says, in the shade and in HyperOS's island. */

@@ -1,5 +1,5 @@
 // A plugin's page in the official market: the link the detail sheet shares
-// (`https://go.dshtui.com/p/<encoded name>`), and the same path coming back —
+// (`https://agent.xcodex.vip/p/<encoded name>`), and the same path coming back —
 // as the web page's `dshgo://` hand-over or the https link itself — opening
 // the plugin's detail sheet.
 
@@ -26,24 +26,24 @@ import '../share_code/support/sheet_support.dart' show RecordingShareOut;
 void main() {
   group('the link', () {
     test('the package name is one encoded path segment', () {
-      expect(marketPluginLink('@dsh-go/media'), 'https://go.dshtui.com/p/%40dsh-go%2Fmedia');
-      expect(marketPluginLink('dsh-approval-gate'), 'https://go.dshtui.com/p/dsh-approval-gate');
+      expect(marketPluginLink('@dsh-go/media'), 'https://agent.xcodex.vip/p/%40dsh-go%2Fmedia');
+      expect(marketPluginLink('dsh-approval-gate'), 'https://agent.xcodex.vip/p/dsh-approval-gate');
     });
 
     test('image sharing keeps the official page and pinned install command', () {
       final entry = officialFixtureMarket().byName['@someone/dsh-weather']!;
       final text = pluginShareText(entry, webLink: marketPluginLink(entry.name));
-      expect(text, contains('https://go.dshtui.com/p/%40someone%2Fdsh-weather'));
+      expect(text, contains('https://agent.xcodex.vip/p/%40someone%2Fdsh-weather'));
       expect(text, contains('@someone/dsh-weather@1.2.0'));
       expect(text, contains('天气'));
     });
 
     test('https and dshgo:// on the share host, encoded or not, name the package', () {
       for (final (link, name) in [
-        ('https://go.dshtui.com/p/%40dsh-go%2Fmedia', '@dsh-go/media'),
-        ('dshgo://go.dshtui.com/p/%40dsh-go%2Fmedia', '@dsh-go/media'),
-        ('dshgo://go.dshtui.com/p/@dsh-go/media', '@dsh-go/media'),
-        ('https://GO.DSHTUI.COM/p/dsh-approval-gate/', 'dsh-approval-gate'),
+        ('https://agent.xcodex.vip/p/%40dsh-go%2Fmedia', '@dsh-go/media'),
+        ('dshgo://agent.xcodex.vip/p/%40dsh-go%2Fmedia', '@dsh-go/media'),
+        ('dshgo://agent.xcodex.vip/p/@dsh-go/media', '@dsh-go/media'),
+        ('https://AGENT.XCODEX.VIP/p/dsh-approval-gate/', 'dsh-approval-gate'),
         (marketPluginLink('@someone/dsh-weather'), '@someone/dsh-weather'),
       ]) {
         expect(marketPluginLinkName(Uri.parse(link)), name, reason: link);
@@ -52,14 +52,14 @@ void main() {
 
     test('anything else is not a plugin link', () {
       for (final link in [
-        'http://go.dshtui.com/p/dsh-media',
+        'http://agent.xcodex.vip/p/dsh-media',
         'https://example.com/p/dsh-media',
-        'https://go.dshtui.com/c/a1B2c3D4e5',
-        'https://go.dshtui.com/p',
-        'https://go.dshtui.com/p/a/b/c',
-        'https://go.dshtui.com/p/Not%20A%20Package',
-        'https://me@go.dshtui.com/p/dsh-media',
-        'https://go.dshtui.com:8443/p/dsh-media',
+        'https://agent.xcodex.vip/c/a1B2c3D4e5',
+        'https://agent.xcodex.vip/p',
+        'https://agent.xcodex.vip/p/a/b/c',
+        'https://agent.xcodex.vip/p/Not%20A%20Package',
+        'https://me@agent.xcodex.vip/p/dsh-media',
+        'https://agent.xcodex.vip:8443/p/dsh-media',
         'dshgo://share/p/dsh-media',
       ]) {
         expect(marketPluginLinkName(Uri.parse(link)), isNull, reason: link);
@@ -109,17 +109,17 @@ void main() {
       await openShare(tester, '天气');
       await tester.tap(find.byKey(const ValueKey('share-code-copy')));
       await tester.pumpAndSettle();
-      expect(out.copied, ['https://go.dshtui.com/p/%40someone%2Fdsh-weather']);
+      expect(out.copied, ['https://agent.xcodex.vip/p/%40someone%2Fdsh-weather']);
       await tester.tap(find.byKey(const ValueKey('share-code-share')));
       await tester.pumpAndSettle();
-      expect(out.sharedText.single, endsWith('\nhttps://go.dshtui.com/p/%40someone%2Fdsh-weather'));
+      expect(out.sharedText.single, endsWith('\nhttps://agent.xcodex.vip/p/%40someone%2Fdsh-weather'));
     });
 
     testWidgets('a plugin only dshfind lists keeps the share-code link', (tester) async {
       await openShare(tester, 'novel-writer');
       await tester.tap(find.byKey(const ValueKey('share-code-copy')));
       await tester.pumpAndSettle();
-      expect(out.copied.single, startsWith('https://go.dshtui.com/share/#p='));
+      expect(out.copied.single, startsWith('https://agent.xcodex.vip/share/#p='));
     });
   });
 
@@ -161,7 +161,7 @@ void main() {
 
     testWidgets('the web page hand-over opens the official entry', (tester) async {
       await pumpHome(tester);
-      links.add(Uri.parse('dshgo://go.dshtui.com/p/%40dsh-go%2Fmedia'));
+      links.add(Uri.parse('dshgo://agent.xcodex.vip/p/%40dsh-go%2Fmedia'));
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byType(MarketPluginSheet), findsOneWidget);
@@ -171,21 +171,21 @@ void main() {
 
     testWidgets('an https link opens it too; a plugin only dshfind lists opens from dshfind', (tester) async {
       await pumpHome(tester);
-      expect(await router.open(Uri.parse('https://go.dshtui.com/p/novel-writer')), isTrue);
+      expect(await router.open(Uri.parse('https://agent.xcodex.vip/p/novel-writer')), isTrue);
       await tester.pumpAndSettle();
       expect(tester.widget<MarketPluginSheet>(find.byType(MarketPluginSheet)).entry.name, 'novel-writer');
     });
 
     testWidgets('the official index unreachable: dshfind still answers', (tester) async {
       await pumpHome(tester, official: () async => throw const MarketFetchException('offline'));
-      expect(await router.open(Uri.parse('https://go.dshtui.com/p/dsh-memory-lite')), isTrue);
+      expect(await router.open(Uri.parse('https://agent.xcodex.vip/p/dsh-memory-lite')), isTrue);
       await tester.pumpAndSettle();
       expect(tester.widget<MarketPluginSheet>(find.byType(MarketPluginSheet)).entry.name, 'dsh-memory-lite');
     });
 
     testWidgets('a plugin neither market lists: one line, no sheet', (tester) async {
       await pumpHome(tester);
-      expect(await router.open(Uri.parse('dshgo://go.dshtui.com/p/nope')), isTrue);
+      expect(await router.open(Uri.parse('dshgo://agent.xcodex.vip/p/nope')), isTrue);
       await tester.pumpAndSettle();
       expect(find.byType(MarketPluginSheet), findsNothing);
       expect(find.text('插件市场里没有 nope'), findsOneWidget);

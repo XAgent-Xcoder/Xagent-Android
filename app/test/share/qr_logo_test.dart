@@ -303,7 +303,7 @@ void main() {
     }
 
     testWidgets('a link too long for a logo is drawn plain at its own level', (tester) async {
-      final data = 'https://go.dshtui.com/share/#p=${'A' * 300}';
+      final data = 'https://agent.xcodex.vip/share/#p=${'A' * 300}';
       await pump(tester, QrCodeView(data: data, size: 248, logo: true));
       expect(find.byKey(QrCodeView.logoKey), findsNothing);
       final (code, plate) = QrCodeView.codeFor(data, QrEcc.medium, logo: true, size: 248);

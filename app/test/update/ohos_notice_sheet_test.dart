@@ -21,9 +21,9 @@ ReleaseInfo _release({String? page}) => parseUpdateManifest({
   'notes': '- 新东西',
   'page': ?page,
   'assets': {
-    'arm64': {'name': 'dsh-go-1.2.0-arm64.apk', 'url': 'https://go.dshtui.com/dsh-go-1.2.0-arm64.apk', 'size': 1},
+    'arm64': {'name': 'dsh-go-1.2.0-arm64.apk', 'url': 'https://agent.xcodex.vip/dsh-go-1.2.0-arm64.apk', 'size': 1},
   },
-}, base: Uri.parse('https://go.dshtui.com/'));
+}, base: Uri.parse('https://agent.xcodex.vip/'));
 
 class _Notice extends AppUpdateController {
   _Notice(this.release, {this.noticeOnly = true, this.skipped});
