@@ -266,6 +266,18 @@
                 android:value="Shows the user's floating assistant pet while their remote agent session runs" />
         </service>
 
+        <!-- Keeps the task card's process alive while a round is running, so the live connection
+             and the card's state machine aren't frozen by lock screen / app switch (notify/LiveTaskService.kt).
+             It rides on the existing LiveActivity card (id 3083) as its foreground notification. -->
+        <service
+            android:name=".notify.LiveTaskService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user's running task card live while the app is in the background" />
+        </service>
+
         <!-- 手机操控: reads and drives the main screen, owns the status bar / confirm overlay (phone/a11y). -->
         <service
             android:name=".phone.a11y.PhoneA11yService"

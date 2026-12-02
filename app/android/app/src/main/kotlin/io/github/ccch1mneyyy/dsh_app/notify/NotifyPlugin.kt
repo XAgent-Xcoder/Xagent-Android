@@ -2,6 +2,7 @@ package io.github.ccch1mneyyy.dsh_app.notify
 
 import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
 import io.github.ccch1mneyyy.dsh_app.R
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -144,6 +145,13 @@ class NotifyPlugin :
                 result.success(null)
             }
             "openSettings" -> result.success(openSettings(call.argument<String>("channel")))
+            // The app-level notification switch. targetSdk 28 has no runtime dialog — the
+            // system grants it at install and a refusal is only reversible from settings —
+            // so this reports the current state; a `false` leads Dart's access page to
+            // `openSettings` on 重试. (A higher targetSdk would requestPermissions here.)
+            "requestPermission" -> result.success(
+                (appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled(),
+            )
             "live" -> {
                 LiveActivity.update(
                     appContext,

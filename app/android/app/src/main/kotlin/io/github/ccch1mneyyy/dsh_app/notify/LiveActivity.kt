@@ -73,6 +73,8 @@ object LiveActivity {
 
     // Live thread only.
     private var shown: LiveContent? = null
+    /** The last card posted, so [LiveTaskService] can bind it to startForeground (一卡两用). */
+    @Volatile var lastNotification: Notification? = null
     /** Unknown at start: a post of an earlier process may still be up. */
     private var posted = true
     private var postedAt = 0L
@@ -173,6 +175,8 @@ object LiveActivity {
             if (posted) nm(ctx).cancel(ID)
             posted = false
             shown = null
+            lastNotification = null
+            LiveTaskService.setActive(ctx, false)
             return
         }
         if (content == shown) return
@@ -182,6 +186,11 @@ object LiveActivity {
         postedAt = SystemClock.elapsedRealtime()
         handler.removeCallbacks(repost)
         if (!content.ending) handler.postDelayed(repost, REFRESH_MS)
+        // 一卡两用: keep the process (and Dart's live connection) up while the card
+        // is running, so the user can lock the screen or switch apps without the
+        // card being frozen. Release the foreground service and its wake lock the
+        // moment the card turns terminal — no extra notification is posted.
+        LiveTaskService.setActive(ctx, !content.ending)
     }
 
     private fun phoneContent(ctx: Context): LiveContent? {
@@ -263,7 +272,9 @@ object LiveActivity {
             builder.addAction(Notification.Action.Builder(null, AppStrings.get(ctx, R.string.service_stop_phone), stop).build())
         }
         XiaomiFocus.apply(ctx, builder, c, largeIcon)
-        nm.notify(ID, builder.build())
+        val n = builder.build()
+        lastNotification = n
+        nm.notify(ID, n)
     }
 
     /** The lock screen's version when it hides sensitive content: no title, no line. */
@@ -296,8 +307,13 @@ object LiveActivity {
     private fun tintStateIcon(ctx: Context, res: Int, tint: Int?): Icon {
         val drawable = androidx.core.content.ContextCompat.getDrawable(ctx, res)
             ?: return Icon.createWithResource(ctx, res)
-        val bounds = drawable.bounds
-        val bmp = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888)
+        // A freshly loaded BitmapDrawable (the state_*.png masks) has empty bounds; a
+        // VectorDrawable carries its own intrinsic size. Size it explicitly, else the
+        // 0×0 canvas throws and apply()'s runCatching swallows the whole post.
+        val w = drawable.intrinsicWidth.coerceAtLeast(1)
+        val h = drawable.intrinsicHeight.coerceAtLeast(1)
+        drawable.setBounds(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         tint?.let { drawable.colorFilter = PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }
         drawable.draw(canvas)

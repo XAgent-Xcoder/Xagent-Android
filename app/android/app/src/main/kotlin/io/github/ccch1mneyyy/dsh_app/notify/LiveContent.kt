@@ -119,7 +119,9 @@ data class LiveContent(
             (m["state"] as? String)?.let { state ->
                 val parsed = Kind.parse(state) ?: return null
                 if (parsed == Kind.PHONE) return null
-                val title = (m["title"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+                // A freshly started session has no title yet: fall back to the app name
+                // instead of dropping the card, else nothing shows until the host names it.
+                val title = (m["title"] as? String)?.takeIf { it.isNotBlank() } ?: io.github.ccch1mneyyy.dsh_app.i18n.AppStrings.APP_NAME
                 fun str(key: String, max: Int) = (m[key] as? String)?.takeIf { it.isNotEmpty() }?.take(max)
                 return LiveContent(
                     kind = parsed,

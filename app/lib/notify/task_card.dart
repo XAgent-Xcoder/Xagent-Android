@@ -217,7 +217,15 @@ TaskCardOwner reduceTaskCard({
   final myRun = runs.where((r) => r.host == targetHost && r.root == targetSession && !r.subagent).firstOrNull;
   final openReq = pending.where((p) => p.host == targetHost && p.sessionId == targetSession).firstOrNull;
   final outcome = outcomes[targetSession];
-  final running = myRun != null;
+  // Running is a live host run OR the page reporting this session running. The
+  // adoption gate already pinned the target to a running focus, so a just-sent
+  // turn (page knows, host's list not yet propagated) must not drop to null.
+  // `endedUnknown` supersedes that page flag: it is the caller's explicit "the
+  // round has stopped, result unknown", so a stopped-but-unresolved round reads
+  // as `ended`, never back to `running` on a stale page signal.
+  final running =
+      myRun != null ||
+      (!endedUnknown && focus != null && focus.running && focus.isOf(targetHost, targetSession));
 
   // A live run supersedes any outcome of the same session, so a late done for
   // round A cannot repaint the running card for round B. The card's turn key
