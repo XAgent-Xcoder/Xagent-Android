@@ -35,9 +35,9 @@ class LiveTaskService : Service() {
             // pull the bound notification with it, so a finished card would vanish the instant it
             // lands. DETACH keeps the one-hour terminal card (spec §3) in the shade / island while
             // the keep-alive service and its wake lock go away.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_DETACH)
-            @Suppress("DEPRECATION")
-            else stopForeground(false)
+            // minSdk is 26, so the API-24 STOP_FOREGROUND_DETACH is always available; a plain
+            // stopForeground(false) would be the wrong (removed) branch.
+            stopForeground(STOP_FOREGROUND_DETACH)
             stopSelf(startId)
             return START_NOT_STICKY
         }
