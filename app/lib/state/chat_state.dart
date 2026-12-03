@@ -642,15 +642,17 @@ class ChatController extends Notifier<ChatState> {
       unawaited(_sub?.cancel());
       unawaited(_states?.cancel());
     });
-    // Not connected is a screen state (the composer explains it), not an
-    // error. What was loaded stays until a new snapshot replaces it.
-    if (client == null) return _retained(loading: false);
     // A cold start (or a process that was killed) has an empty transcript until
     // the tunnel is up and the `session/follow` snapshot lands. Warm it from
     // the last rendered events so the first screen shows the body at 0 ms. The
     // authoritative snapshot clears and replaces the warm events; a live
-    // transcript is never repainted from stale bytes.
+    // transcript is never repainted from stale bytes. Warmed before the
+    // not-connected return below: that is exactly the moment the cache exists
+    // for — there is no client yet, but the body must still be readable.
     _warmFromCache();
+    // Not connected is a screen state (the composer explains it), not an
+    // error. What was loaded stays until a new snapshot replaces it.
+    if (client == null) return _retained(loading: false);
     _sameClock = ref.read(activeConnectionProvider).value!.isLocal;
     if (_sameClock) {
       _quiet = false;

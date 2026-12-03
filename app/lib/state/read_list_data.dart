@@ -294,6 +294,60 @@ final class CachedSessions extends ReadListData {
     ]);
   }
 
+  /// Rehydrates a persisted [toJson] document so a cold or disconnected drawer
+  /// can show the last known list before the live one loads. A row that is not
+  /// a well-formed map (an `id` string and a positive `updated`) voids the whole
+  /// document, like a corrupted conversation cache: better nothing than a half
+  /// list that looks complete.
+  static CachedSessions? fromJson(Object? raw) {
+    final map = raw is Map ? raw.cast<String, Object?>() : null;
+    if (map == null) return null;
+    final scoped = map['scoped'] == true;
+    final rawLabel = map['workspaceLabel'];
+    final rawVersion = map['workspaceVersion'];
+    if (rawLabel != null && rawLabel is! String) return null;
+    if (rawVersion != null && rawVersion is! String) return null;
+    final sessionRows = _rows(map['sessions']);
+    final botRows = _rows(map['bots']);
+    if (sessionRows == null || botRows == null) return null;
+    try {
+      return CachedSessions(
+        sessions: [for (final r in sessionRows) _row(r)],
+        bots: [for (final r in botRows) _row(r)],
+        workspaceVersion: rawVersion as String?,
+        scoped: scoped,
+        workspaceLabel: rawLabel as String?,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The row list, or null when it is not a well-formed, bounded list.
+  static List<Object?>? _rows(Object? value) {
+    if (value == null) return const [];
+    if (value is! List || value.length > ReadListData.maxRows) return null;
+    return value;
+  }
+
+  static SessionSummary _row(Object? raw) {
+    final row = raw is Map ? raw.cast<String, Object?>() : (throw const FormatException('row'));
+    final id = row['id'];
+    final updated = row['updated'];
+    final title = row['title'];
+    if (id is! String || id.isEmpty || updated is! int || (title is! String && title != null)) {
+      throw const FormatException('row fields');
+    }
+    return SessionSummary(
+      sessionId: id,
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(updated),
+      running: false,
+      blank: false,
+      agentAvailable: false,
+      projections: SessionProjections(-1, Map.unmodifiable({'title': title})),
+    );
+  }
+
   @override
   Map<String, Object?> toJson() => {
     'workspaceVersion': workspaceVersion,

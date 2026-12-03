@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:dsh_app/state/bots_state.dart';
+import 'package:dsh_app/state/chat_snapshot_cache.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -380,6 +383,78 @@ void main() {
         .read(readListCacheProvider)
         .get<CachedProviders>(readListKey(c.read(readListIdentityProvider), ReadListKind.providers));
     expect(cached!.rows.single.name, 'Provider');
+  });
+
+  group('drawer list disk cache (offline fallback + write)', () {
+    late Directory dir;
+    late ChatSnapshotCache disk;
+    const path = 'local/local-local/drawer-all.json';
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('drawer_disk_test');
+      disk = ChatSnapshotCache.at(dir);
+    });
+    tearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+
+    List<Override> _overrides() => [
+      ...listOverrides(host),
+      chatSnapshotCacheProvider.overrideWith((_) async => disk),
+    ];
+
+    // Waits until the fire-and-forget saveRaw has flushed the document.
+    Future<void> _waitForDisk() async {
+      final file = File('${dir.path}/$path');
+      final deadline = DateTime.now().add(const Duration(seconds: 1));
+      while (!file.existsSync() && DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
+      expect(file.existsSync(), isTrue, reason: 'the confirmed list must reach disk');
+    }
+
+    test('a confirmed live list is persisted to disk', () async {
+      c.dispose();
+      c = ProviderContainer(overrides: _overrides());
+      await c.read(sessionsProvider.future);
+      c.read(drawerScopeProvider); // the live path's saveRaw
+      await _waitForDisk();
+      final doc = jsonDecode(await File('${dir.path}/$path').readAsString()) as Map;
+      expect(doc['sessions'], hasLength(1));
+    });
+
+    test('a disconnected drawer with an empty memory cache still lists the last confirmed sessions from disk', () async {
+      // Seed the disk from a warm, connected pass, then drop the connection
+      // with a fresh (empty) memory cache — the cold, disconnected drawer.
+      c.dispose();
+      c = ProviderContainer(overrides: _overrides());
+      await c.read(sessionsProvider.future);
+      c.read(drawerScopeProvider);
+      await _waitForDisk();
+      c.dispose();
+
+      c = ProviderContainer(overrides: _overrides());
+      c.read(switchConnectionProvider.notifier).set(null);
+      await c.read(sessionsProvider.future);
+      expect(c.read(drawerScopeProvider), isNull, reason: 'the disk read has not landed yet');
+      await c.read(persistedDrawerListProvider.future);
+      final cached = c.read(drawerScopeProvider)!;
+      expect(cached.readOnly, isTrue);
+      expect(cached.status, ReadListStatus.offline);
+      expect(cached.sessions.map((s) => s.sessionId), ['A-0']);
+    });
+
+    test('a corrupted disk document is treated as absent, not shown', () async {
+      await File('${dir.path}/$path').create(recursive: true);
+      await File('${dir.path}/$path').writeAsString('not json {');
+      c.dispose();
+      c = ProviderContainer(overrides: _overrides());
+      c.read(switchConnectionProvider.notifier).set(null);
+      await c.read(sessionsProvider.future);
+      c.read(drawerScopeProvider);
+      await c.read(persistedDrawerListProvider.future);
+      expect(c.read(drawerScopeProvider), isNull, reason: 'a half list must not look complete');
+    });
   });
 }
 

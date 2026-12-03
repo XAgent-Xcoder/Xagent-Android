@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import 'bots_state.dart';
+import 'chat_snapshot_cache.dart';
 import 'hosts_state.dart';
 import 'read_list_cache.dart';
 import 'read_list_identity.dart';
@@ -513,6 +514,35 @@ class DrawerScope {
   final String? workspaceLabel;
 }
 
+/// The relative disk path for the drawer list document: the account + host scope
+/// matches the conversation snapshot cache (so a sign-out's `clearAccount` drops
+/// both) and a per-workspace file keeps 「all」 and each selected workspace apart.
+String _drawerDiskPath(Ref ref, ReadListKey key) {
+  final host = ref.read(activeHostProvider);
+  final account = ChatSnapshotCache.accountScope(
+    host.kind.name,
+    relayServerLabel: host.kind == HostKind.relay ? ref.read(relayBackendProvider).serverLabel : null,
+  );
+  final scope = ChatSnapshotCache.scopeKey(accountScope: account, hostKind: host.kind.name, hostId: host.id);
+  return '$scope/drawer-${key.workspace}.json';
+}
+
+/// The drawer's last confirmed session list read from disk, so a cold start or a
+/// disconnected drawer shows the list at 0 ms instead of 「正在重连」. Re-reads on
+/// every offline build (autoDispose): while the drawer is online nothing watches
+/// it, so it is torn down and the next offline pass re-loads the freshest file.
+final persistedDrawerListProvider = FutureProvider.autoDispose<CachedSessions?>((ref) async {
+  final identity = ref.watch(readListIdentityProvider);
+  final prefs = ref.watch(workspacePrefsProvider);
+  if (identity == null || !prefs.loaded) return null;
+  final key = readListKey(identity, ReadListKind.sessions, prefs.selected == null ? 'all' : 'workspace:${prefs.selected}');
+  if (key == null) return null;
+  final doc = await ref
+      .watch(chatSnapshotCacheProvider.future)
+      .then((c) => c.loadRaw(_drawerDiskPath(ref, key)));
+  return doc == null ? null : CachedSessions.fromJson(doc);
+});
+
 /// Null until the list (and a selected workspace's members) have arrived.
 final drawerScopeProvider = Provider<DrawerScope?>((ref) {
   final sessions = ref.watch(sessionsProvider);
@@ -539,7 +569,9 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
   final pending = ref.watch(workspaceFilterPendingProvider);
   final workspaceKnown = prefs.selected == null || registryCurrent && registry.ready && workspace != null;
   if (!validSource || pending || !workspaceKnown || cache.origin(all) != null && !prefs.loaded) {
-    final cached = cache.get<CachedSessions>(key);
+    // Memory first, disk behind it: a cold process or an expired in-memory
+    // TTL still has the last confirmed list on disk to fall back to.
+    final cached = cache.get<CachedSessions>(key) ?? ref.watch(persistedDrawerListProvider).value;
     if (cached == null) return null;
     // Once a registry is known, deletion or a changed path/membership version
     // invalidates the old projection. Offline, only the exact last confirmed
@@ -604,16 +636,17 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
         return result;
       }
     }
-    cache.put(
+    final projected = CachedSessions(
+      sessions: result.sessions,
+      bots: result.bots,
+      workspaceVersion: version,
+      scoped: result.scoped,
+      workspaceLabel: result.workspaceLabel,
+    );
+    final put = cache.put(
       key,
       all,
-      () => CachedSessions(
-        sessions: result.sessions,
-        bots: result.bots,
-        workspaceVersion: version,
-        scoped: result.scoped,
-        workspaceLabel: result.workspaceLabel,
-      ),
+      () => projected,
       // The registry can deliver an archive frame before SessionsController's
       // independent subscription. Include the actual visible membership, not
       // only the original list revision or selected workspace version.
@@ -624,6 +657,13 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
         [for (final row in result.bots) row.sessionId],
       ]).digest,
     );
+    // The memory entry expires with its 10-minute TTL; disk outlives the
+    // process so a cold start still lists the conversations (read-only, with
+    // the live list replacing it once it loads).
+    if (put && key != null) {
+      final doc = projected.toJson();
+      unawaited(ref.read(chatSnapshotCacheProvider.future).then((c) => c.saveRaw(_drawerDiskPath(ref, key), doc)).catchError((Object _) {}));
+    }
   }
   return result;
 });

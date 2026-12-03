@@ -20,6 +20,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dsh_client/dsh_client.dart' show SessionLogEvent;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -122,6 +123,20 @@ class ChatSnapshotCache {
   static const _maxEvents = 1500;
   static const _maxBytes = 2 * 1024 * 1024;
 
+  /// The cache's account boundary from a host: the relay's server origin (a
+  /// list on one server is not another's), or a fixed token for the on-device
+  /// engine, SSH and orca hosts, which have no account. One source of truth so
+  /// the conversation bodies and the drawer list share a scope and a sign-out
+  /// clears both.
+  static String accountScope(String hostKind, {String? relayServerLabel}) =>
+      switch (hostKind) {
+        'relay' => relayServerLabel ?? 'relay',
+        'local' => 'local',
+        'ssh' => 'ssh',
+        'orca' => 'orca',
+        _ => hostKind,
+      };
+
   /// A path-safe scope for an account + host. The relay's server origin is the
   /// account boundary (a conversation on one server is not another's); the
   /// host kind and id pin the machine.
@@ -190,6 +205,42 @@ class ChatSnapshotCache {
     }
   }
 
+  /// A display-only projection document (the drawer's session list): the shape
+  /// is whatever a `ReadListData`'s `toJson` yields — no message events, no
+  /// credentials. Isolated by the same [scopeKey] account + host boundary, so
+  /// a sign-out's [clearAccount] drops it alongside the conversation bodies.
+  Future<void> saveRaw(String relativePath, Map<String, Object?> doc) async {
+    final file = _rawFile(relativePath);
+    try {
+      await file.parent.create(recursive: true);
+      await file.writeAsString(maskCredentials(jsonEncode(doc)), flush: true);
+    } on FileSystemException {
+      // A full or read-only device degrades to no list cache; the live list
+      // still loads. Never fail the save.
+    }
+  }
+
+  /// Reads one [saveRaw] document; null when absent, corrupt or not a map.
+  Future<Map<String, Object?>?> loadRaw(String relativePath) async {
+    final file = _rawFile(relativePath);
+    if (!await file.exists()) return null;
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      return raw is Map ? raw.cast<String, Object?>() : null;
+    } on FormatException {
+      return null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// [relativePath] is already scope-safe; a leading segment is the scope dir,
+  /// the rest is the file. Trailing slashes or `..` are stripped.
+  File _rawFile(String relativePath) {
+    final cleaned = relativePath.split('/').where((s) => s.isNotEmpty && s != '..').join('/');
+    return File(p.join(_root.path, cleaned));
+  }
+
   /// Drops an account's entire cache (a sign-out): its conversations must not
   /// survive into the next account.
   Future<void> clearAccount(String accountScope) async {
@@ -208,3 +259,11 @@ class ChatSnapshotCache {
     return cleaned.length > 80 ? cleaned.substring(cleaned.length - 80) : cleaned;
   }
 }
+
+/// The process-wide disk cache as a provider, so a test can redirect it to a
+/// temp directory (`overrideWithValue(ChatSnapshotCache.at(dir))`) the same way
+/// the in-memory list cache is redirected. The drawer's offline fallback and the
+/// live path's write both go through it. The real backing is the same
+/// `ChatSnapshotCache.instance()` singleton, so conversation bodies and the
+/// session list share one scope and one sign-out cleanup.
+final chatSnapshotCacheProvider = FutureProvider<ChatSnapshotCache>((ref) => ChatSnapshotCache.instance());
