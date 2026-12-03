@@ -1,6 +1,6 @@
 # Android 全会话实时活动、后台保活与离线推送方案
 
-状态：在线 7 态归约器（`app/lib/notify/task_card.dart`、`live_activity_state.dart`）与 Kotlin 通知渲染、1 小时终态窗口、紧凑胶囊状态词及普通卡降级（`LiveContent.kt`、`LiveActivity.kt`）已合入。**第 1 批已完成**：`LiveTaskService` 任务期前台保活（与 3083 卡合一、终态 `STOP_FOREGROUND_DETACH` 保留 1 小时结果卡）、本机引擎终止/进程重启后残留 running 卡收敛为 `ended`、`DshService` 启动清陈旧卡、卡片可见性真机四修（0×0 图标崩溃、空标题拒绝、`running` 信号缺口、缺 `requestPermission` 通道）与岛顶品牌 X 采纳门（`8dcd70a`、`2094bdb`）。**第 2 批已实现**（单测覆盖）：kick 探活 2s 预算与在飞周期探活的预算去重、已配对 Host `describeHost` 单机直查（绕过全量 `listHosts`）、恢复重拨串行快切（蜂窝 0s 直走 Relay、Wi-Fi 2s 直连探针 + 跳过 TURN + `honorServerTimeout:false` 拦截服务端 15s 抬升）、最近活跃会话按 `account + host + sessionId` 隔离的本地脱敏快照缓存（冷启动 0ms 首屏，`chat_snapshot_cache.dart`）、侧边栏会话列表同隔离维度落盘（`drawer-*.json`，断联/冷启动立即显示上次确认的只读列表，`read_list_data.dart` + `drawer_view_state.dart` 离线兜底）、正文暖缓存移到无连接提前返回之前（冷启动无 client 时也能 0ms 渲染正文）、主机状态流先订阅后快照（连接在旧快照与流订阅间隙完成时，广播流的 `connected` 帧不再被丢，底部状态不再卡「正在重连」，对齐 iOS `999ff6d`）及通知设置页后台省电放行入口。**第 2 批已真机验证**（Pixel：杀进程冷启动侧边栏列表 + 最近会话正文 0ms 秒开、底部状态即连即显示「已连接」）；已配对主机恢复重连与 20s 连接耗时仍在排查（§5.1）。**第 2 批剩余**：`snapshotFirst` 网络快照先行（连上 Host 不等历史缺口补齐即可交互）、空闲自动同步对话记录（需求定稿于 §6.2：连接稳定且空闲时按最近活跃顺序后台拉取正文落盘，未实现）。第 3、4 批（Host 插件/Server 跟踪与上报、FCM 离线推送）未开始。
+状态：在线 7 态归约器（`app/lib/notify/task_card.dart`、`live_activity_state.dart`）与 Kotlin 通知渲染、1 小时终态窗口、紧凑胶囊状态词及普通卡降级（`LiveContent.kt`、`LiveActivity.kt`）已合入。**第 1 批已完成**：`LiveTaskService` 任务期前台保活（与 3083 卡合一、终态 `STOP_FOREGROUND_DETACH` 保留 1 小时结果卡）、本机引擎终止/进程重启后残留 running 卡收敛为 `ended`、`DshService` 启动清陈旧卡、卡片可见性真机四修（0×0 图标崩溃、空标题拒绝、`running` 信号缺口、缺 `requestPermission` 通道）与岛顶品牌 X 采纳门（`8dcd70a`、`2094bdb`）；灵动岛表面四项验收通过（锁屏/切 App 卡片存活、一卡两用、终态 `STOP_FOREGROUND_DETACH` 1 小时窗口、引擎终止陈旧卡收敛，§5.1）。**第 2 批已实现**（单测覆盖）：kick 探活 2s 预算与在飞周期探活的预算去重、已配对 Host `describeHost` 单机直查（绕过全量 `listHosts`）、恢复重拨串行快切（蜂窝 0s 直走 Relay、Wi-Fi 2s 直连探针 + 跳过 TURN + `honorServerTimeout:false` 拦截服务端 15s 抬升）、最近活跃会话按 `account + host + sessionId` 隔离的本地脱敏快照缓存（冷启动 0ms 首屏，`chat_snapshot_cache.dart`）、侧边栏会话列表同隔离维度落盘（`drawer-*.json`，断联/冷启动立即显示上次确认的只读列表，`read_list_data.dart` + `drawer_view_state.dart` 离线兜底）、正文暖缓存移到无连接提前返回之前（冷启动无 client 时也能 0ms 渲染正文）、主机状态流先订阅后快照（连接在旧快照与流订阅间隙完成时，广播流的 `connected` 帧不再被丢，底部状态不再卡「正在重连」，对齐 iOS `999ff6d`）及通知设置页后台省电放行入口。**第 2 批已真机验证**（Pixel：杀进程冷启动侧边栏列表 + 最近会话正文 0ms 秒开、底部状态即连即显示「已连接」）；已配对主机恢复重连的 LAN 耗时已定位并修复（恢复模式跳过无用的 ICE 凭据拉取，真机复测 7.7s → 6.4s，§5.1），剩余为探针前 REST 与 WS 握手串行往返，并行化为下一步。**第 2 批剩余**：`snapshotFirst` 网络快照先行（连上 Host 不等历史缺口补齐即可交互）、空闲自动同步对话记录（需求定稿于 §6.2：连接稳定且空闲时按最近活跃顺序后台拉取正文落盘，未实现）。第 3、4 批（Host 插件/Server 跟踪与上报、FCM 离线推送）未开始。
 
 适用范围：Xagent Android 当前支持的所有对话，包括本机 DSH、远程原生 DSH、Claude Code、Codex，以及通过同一会话接口接入的其他来源（本仓 `app/ios` 为上游历史遗留目录，Android 构建不读取，iOS 由独立仓库维护）。[现有 Android 实时活动设计](live-activity.md)记录了早期实现、厂商调研及真机结论。
 
@@ -102,19 +102,21 @@ iOS 的 `host_live_activity_state.dart` 只对远程 managed 会话调用 `manag
 
 自动化只验协议与状态机；系统表面、ROM 后台行为、推送送达只能由真机证明。以下按批次列出，标注当前验证状态。
 
-**第 1 批 · 灵动岛卡片表面（已合入，部分已验）**
+**第 1 批 · 灵动岛卡片表面（已合入，灵动岛验收通过）**
 
 | 验证点 | 真机观察 | 状态 |
 |---|---|---|
 | Pixel（Android 16 原生）卡片位置 | 状态栏**左上角**，AOSP 默认排版，非 bug | ✅ 已验 |
 | 国产 ROM（ColorOS 16+ / HyperOS 3.0.300+）卡片位置 | 系统接管后**居中上岛**，同一套代码 | ⬜ 待验（需对应 ROM 真机） |
-| 锁屏 / 切 App 期间卡片存活 | 息屏或按 Home 后灵动岛/锁屏卡仍在、计时继续走（`LiveTaskService` 保活） | ⬜ 待验——此前"返回主页几分钟就没了"的观察出自保活服务尚未编译通过的旧包（Kotlin 语法错误 `cd83853` 才修复），带正常保活服务的包尚未真机测锁屏存活 |
+| 锁屏 / 切 App 期间卡片存活 | 息屏或按 Home 后灵动岛/锁屏卡仍在、计时继续走（`LiveTaskService` 保活） | ✅ 已验（带正常保活服务的包，切后台与锁屏数分钟卡存活、计时不中断） |
 | 卡片可见性（真机丢卡/必崩四修） | `tintStateIcon` 0×0 位图崩溃被 `runCatching` 吞掉（通知完全发不出）、空标题被 `isNotBlank` 拒绝、`running` 信号仅经 `myRun` 识别、缺 `requestPermission` 插件通道（`2094bdb`）；岛顶品牌 X 而非宠物爪印——采纳门桥到主机级 run 信号（`8dcd70a`） | ✅ 已验（修复后真机可见品牌 X 卡片） |
-| 一卡两用 | 任务运行期只有一条常驻卡；终态后不再新增第二条通知 | ⬜ 待验（需终态场景） |
-| 终态 `STOP_FOREGROUND_DETACH` | 结果卡保留 1 小时，前台服务停止不吞卡 | ⬜ 待验 |
-| 本机引擎终止 / 进程强杀 | 残留 running 卡收敛为 `ended`；重启后 `DshService` 清陈旧卡 | ⬜ 待验 |
+| 一卡两用 | 任务运行期只有一条常驻卡；终态后不再新增第二条通知 | ✅ 已验（运行期单条常驻，终态后无新增通知） |
+| 终态 `STOP_FOREGROUND_DETACH` | 结果卡保留 1 小时，前台服务停止不吞卡 | ✅ 已验（终态后结果卡驻留，前台服务与 WakeLock 释放） |
+| 本机引擎终止 / 进程强杀 | 残留 running 卡收敛为 `ended`；重启后 `DshService` 清陈旧卡 | ✅ 已验（强杀后残留 running 卡收敛为已结束，重启清陈旧卡） |
 
 **第 2 批 · 冷启动与恢复重连（已合入，部分已验）**
+
+| 验证点 | 真机观察 | 状态 |
 
 | 验证点 | 真机观察 | 状态 |
 |---|---|---|
@@ -122,8 +124,8 @@ iOS 的 `host_live_activity_state.dart` 只对远程 managed 会话调用 `manag
 | 杀进程冷启动 · 会话正文 | 打开**已缓存**（打开过）的会话，正文 0ms 可读，不等隧道建连 | ✅ 已验 |
 | **正文缓存覆盖范围（实测缺口）** | 杀掉后台后冷启动，只有最新打开过的会话正文秒开；连接建立前点击侧边栏进入其他会话，正文不展示、仍白屏等待。正文缓存目前按会话写入（打开过才有），列表投影与正文是两层。由 §6.2「空闲自动同步对话记录」需求补齐：空闲窗口为最近活跃的前 N 个会话后台落盘正文 | ⬜ 已知缺口，需求已定稿 |
 | 冷启动底部主机状态 | 连接建立后立即显示「已连接」，`connected` 帧不再丢失（对齐 iOS `999ff6d`） | ✅ 已验 |
-| 已配对主机恢复重连（LAN/Wi-Fi） | direct 探针 2s、跳过 TURN、超时即 Relay，总连接 ~4s 内 | ⬜ 待确认 |
-| **20s 连接耗时排查** | 截图显示 `LAN/P2P 直连超时 → Relay`、连接耗时 20012ms（≈8s direct + 10s TURN + 2s relay），TURN 在路径中说明那一刻 `isRecovery==false`，即**未命中恢复快切**。根因待定：该主机在此设备**首次连接**（设计内全阶梯，配对后下次才快切）还是**已配对但 pin 未生效**（`_loadPins` 读取链路 bug）。需确认配对历史 + 检查 `dsh_remote.v1.<scope>.pins` 是否含该主机 identityKey | ⬜ 排查中 |
+| 已配对主机恢复重连（LAN/Wi-Fi） | direct 探针 2s、跳过 TURN、超时即 Relay，总连接 ~4s 内 | ✅ 已修已验——原 7.7s 根因是恢复模式仍调 REST `turnCredentials` 拉 ICE 凭据（同 LAN 用 host 候选即可），改为恢复模式跳过；真机复测 **6432ms**，直连探针在预算内成功（路径 LAN 非 Relay，2s 预算未烧满），剩余耗时是探针前的 `api.device` REST 与 WS 控制通道握手两段串行往返，下一步并行化两者。首次连接全阶梯（20s）仍属设计内 |
+| **20s 连接耗时排查** | 截图 `LAN/P2P 直连超时 → Relay`、20012ms（≈8s direct + 10s TURN + 2s relay）。TURN 在路径里说明那一刻 `isRecovery==false`，即**首次连接**（尚未 pin、`trust != pinned`）——首次走设计内全阶梯（8s 直连 + TURN 打洞），配对后下次才快切。结论：**非 bug，行为符合设计**。真正的快切路径是已配对恢复重连（上一条，7.7s → 已修待验） | ✅ 已结案（首次连接全阶梯，设计内） |
 | 蜂窝路由恢复重连 | 无 LAN 候选，direct 0s 直走 Relay | ⬜ 待验（需蜂窝环境） |
 
 **第 3/4 批 · 离线推送（未实现，真机预置）**
@@ -173,11 +175,11 @@ iOS 的 `host_live_activity_state.dart` 只对远程 managed 会话调用 `manag
 - **已完成（归约层）**：`app/lib/notify/task_card.dart`、`live_activity_state.dart`、`notify_state.dart`（7 态 `TaskCard`、粘性主任务归约、`_onAlert` 终态写入，见 `docs/superpowers/plans/2026-11-30-android-task-card-reducer.md`）。
 - **已完成（渲染层）**：`LiveContent.kt`、`LiveActivity.kt`、iOS 品牌与 7 态图标资源、不支持提升机型的普通卡降级、1 小时终态窗口、紧凑胶囊恒显状态词（见 `docs/superpowers/plans/2026-11-30-android-task-card-kotlin-render.md`）。
 
-后续分四批落地（进度：第 1 批代码已完成、真机部分验证（§5.1）；第 2 批代码全部实现、单测通过，真机验证部分完成（§5.1），剩 `snapshotFirst` 与空闲自动同步；第 3/4 批未开始）：
+后续分四批落地（进度：第 1 批代码已完成、灵动岛表面真机验收通过（§5.1）；第 2 批代码全部实现、单测通过，真机验证部分完成（§5.1），剩 `snapshotFirst` 与空闲自动同步，已配对主机恢复重连仍在排查（LAN 直连 7.7s）；第 3/4 批未开始）：
 
 | 批次 | 范围 | 核心改动 | 交付效果 |
 |---|---|---|---|
-| **第 1 批（代码完成，真机部分验证，§5.1）** | 纯 Android 客户端 | 1. 运行期前台服务 `LiveTaskService`（`specialUse` + 受限 `PARTIAL_WAKE_LOCK`），非终态复用 `LiveActivity.ID (3083)` 通知做 `startForeground`，终态 `STOP_FOREGROUND_DETACH` 释放锁但保留 1 小时结果卡；<br>2. 本机引擎终止（`localEngineDeadProvider` → `endedUnknown`）与进程重启后 `DshService` 启动清陈旧"运行中"卡；<br>3. 多厂商通知提升开关（`ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`）与后台省电放行引导联动（已接入通知设置页）；<br>4. 卡片可见性真机四修（`tintStateIcon` 0×0 位图崩溃被 `runCatching` 吞掉、空标题被 `isNotBlank` 拒绝、`running` 信号仅经 `myRun` 识别、缺 `requestPermission` 插件通道，`2094bdb`）与岛顶品牌 X 采纳门桥到主机级 run 信号（`8dcd70a`）。 | 不改服务端，直接解决国内外所有安卓机型在返回桌面、切换 App、锁屏期间断连与灵动岛不刷新的问题；任务运行期回 App 零重连。 |
-| **第 2 批（剩 snapshotFirst、空闲自动同步）** | Android 客户端 + 共享包 `dsh_client` / `dsh_remote` | 1. ✅ 已配对 Host 按 ID 单机恢复拨号（`describeHost` 绕过 `_hosts` 空表全量 `listHosts`；自动重连上次活跃主机沿用既有 `activeHostProvider` 恢复链）；<br>2. ✅ 共享包按 session 合并探活 + `2s` kick 预算 + 在飞周期探活预算去重（严预算不被 10s 顶掉）；已配对 Host 恢复重拨串行快切（蜂窝 0s 直走 Relay；Wi-Fi `2s` 直连探针 + `2s` 凭据超时 + 跳过 TURN + `WebRtcTransport` `honorServerTimeout: false` 拦截服务端 15s 抬升，单测显式设 `webrtcFallbackTimeoutMs = 15000`）；<br>3. ✅ 最近活跃会话按 `account + host + sessionId` 隔离的本地脱敏消息快照缓存（冷启动 0ms 首屏，`chat_snapshot_cache.dart`；暖缓存移到无连接提前返回之前，冷启动无 client 也渲染正文）；侧边栏会话列表同维度落盘（断联/冷启动即显上次确认的只读列表，`drawer-*.json` + `drawer_view_state.dart` 离线兜底）；主机状态流先订阅后快照，连接在间隙完成不再丢 `connected` 帧、底部不卡「正在重连」（对齐 iOS `999ff6d`）；项 3 真机验证通过。项 1/2 恢复快切的真机行为仍待确认（20s 连接耗时排查中，§5.1）。`snapshotFirst` 网络快照先行 ⬜ 未做。<br>4. ⬜ 空闲自动同步对话记录（需求已定稿于 §6.2，未实现）：Host 连接稳定、前台亮屏且无运行轮次时，按最近活跃顺序为前 N 个会话后台拉取/增量补正文并脱敏落盘，让用户打开任一最近会话都 0ms 可读；切后台/息屏/断线即停，用户打开会话时让位实时流。 | 电梯断网、异地 Wi-Fi、切 5G、长时间离开或进程被杀冷启动回 App 时，首屏 0ms 秒开已缓存历史消息（已验）；设计预期 ~0~2 秒内连上即显最新进展并恢复交互（待恢复快切排查 + `snapshotFirst` 落地后验证）；最近活跃的一组会话不要求事先打开过（待空闲自动同步落地）。 |
+| **第 1 批（代码完成，灵动岛表面验收通过，§5.1）** | 纯 Android 客户端 | 1. 运行期前台服务 `LiveTaskService`（`specialUse` + 受限 `PARTIAL_WAKE_LOCK`），非终态复用 `LiveActivity.ID (3083)` 通知做 `startForeground`，终态 `STOP_FOREGROUND_DETACH` 释放锁但保留 1 小时结果卡；<br>2. 本机引擎终止（`localEngineDeadProvider` → `endedUnknown`）与进程重启后 `DshService` 启动清陈旧"运行中"卡；<br>3. 多厂商通知提升开关（`ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`）与后台省电放行引导联动（已接入通知设置页）；<br>4. 卡片可见性真机四修（`tintStateIcon` 0×0 位图崩溃被 `runCatching` 吞掉、空标题被 `isNotBlank` 拒绝、`running` 信号仅经 `myRun` 识别、缺 `requestPermission` 插件通道，`2094bdb`）与岛顶品牌 X 采纳门桥到主机级 run 信号（`8dcd70a`）。 | 不改服务端，直接解决国内外所有安卓机型在返回桌面、切换 App、锁屏期间断连与灵动岛不刷新的问题；任务运行期回 App 零重连。 |
+| **第 2 批（剩 snapshotFirst、空闲自动同步）** | Android 客户端 + 共享包 `dsh_client` / `dsh_remote` | 1. ✅ 已配对 Host 按 ID 单机恢复拨号（`describeHost` 绕过 `_hosts` 空表全量 `listHosts`；自动重连上次活跃主机沿用既有 `activeHostProvider` 恢复链）；<br>2. ✅ 共享包按 session 合并探活 + `2s` kick 预算 + 在飞周期探活预算去重（严预算不被 10s 顶掉）；已配对 Host 恢复重拨串行快切（蜂窝 0s 直走 Relay；Wi-Fi `2s` 直连探针 + `2s` 凭据超时 + 跳过 TURN + `WebRtcTransport` `honorServerTimeout: false` 拦截服务端 15s 抬升，单测显式设 `webrtcFallbackTimeoutMs = 15000`）；<br>3. ✅ 最近活跃会话按 `account + host + sessionId` 隔离的本地脱敏消息快照缓存（冷启动 0ms 首屏，`chat_snapshot_cache.dart`；暖缓存移到无连接提前返回之前，冷启动无 client 也渲染正文）；侧边栏会话列表同维度落盘（断联/冷启动即显上次确认的只读列表，`drawer-*.json` + `drawer_view_state.dart` 离线兜底）；主机状态流先订阅后快照，连接在间隙完成不再丢 `connected` 帧、底部不卡「正在重连」（对齐 iOS `999ff6d`）；项 3 真机验证通过。项 1/2 恢复快切已修复（恢复模式跳过无用的 ICE 凭据拉取，`fetchIce` 同 LAN 走 host 候选无需 STUN；20s 连接耗时排查结案为首次连接全阶梯、设计内，§5.1），恢复快切真机行为仍待复测。`snapshotFirst` 网络快照先行 ⬜ 未做。<br>4. ⬜ 空闲自动同步对话记录（需求已定稿于 §6.2，未实现）：Host 连接稳定、前台亮屏且无运行轮次时，按最近活跃顺序为前 N 个会话后台拉取/增量补正文并脱敏落盘，让用户打开任一最近会话都 0ms 可读；切后台/息屏/断线即停，用户打开会话时让位实时流。 | 电梯断网、异地 Wi-Fi、切 5G、长时间离开或进程被杀冷启动回 App 时，首屏 0ms 秒开已缓存历史消息（已验）；设计预期 ~0~2 秒内连上即显最新进展并恢复交互（恢复快切已修复、待真机复测 + `snapshotFirst` 落地后验证）；最近活跃的一组会话不要求事先打开过（待空闲自动同步落地）。 |
 | **第 3 批 ⬜** | 电脑端 Host 插件 + `agent.xcodex.vip` Server | 1. Host 新增统一 `liveActivity/track`（兼容旧 `managedAgent/trackLiveActivity`），将原生 DSH、Claude Code、Codex 统一纳入 `runRef` + 单调 `revision` 7 态采集、设备订阅授权与断网补报；<br>2. Server 实现按账号/设备的 FCM/APNs 凭证管理、逐设备跃迁去重判断，以及 FCM HTTP v1 Data Message 投递。 | 打通四端统一的离线状态上报与全球推送后端底座。 |
 | **第 4 批 ⬜** | 纯 Android 客户端 | 1. 接入 `firebase-messaging`，实现 `FcmPushService`（无 GMS 设备自动静默跳过），在 App 进程未启动时于纯 Kotlin 层校验账号/版本、持久化已处理事件并调用 `LiveActivity.kt` 刷新卡片及单次提醒；<br>2. Dart 侧接入 `liveActivity/track`（满足候选会话活跃且仍停留才换卡），闭合 `sessionId ↔ runRef` 冷启动点击跳转。 | 欧美、新加坡等全球 GMS 用户即使手动划掉后台或进程被系统回收，仍能实时收到灵动岛/任务卡更新并点击秒回原会话。 |

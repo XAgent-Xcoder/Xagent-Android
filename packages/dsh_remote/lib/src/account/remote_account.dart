@@ -1728,7 +1728,13 @@ class RemoteAccount {
     final directBudget = isRecovery ? recoveryDirectTimeout : directTimeout;
     // Credentials belong to a connectionId. A failed direct-stage lookup
     // must not suppress a fresh lookup on the separately authorized TURN stage.
-    Future<List<RemoteIceServer>> fetchIce(String id) => api.turnCredentials(token, id);
+    // Recovery on a local route skips the ICE credential fetch: host candidates
+    // on the same LAN connect without STUN, and the 2 s direct budget is already
+    // tight — the 1.5–2 s REST round-trip for turnCredentials would eat most of
+    // it. A recovery on a remote/cellular route never reaches fetchIce
+    // (wantDirect is false when no LAN candidate is offered).
+    Future<List<RemoteIceServer>> fetchIce(String id) =>
+        isRecovery ? Future.value(const []) : api.turnCredentials(token, id);
 
     if (!wantDirect && !wantTurn) {
       return _TransportSelection(await _connectRelay(token, hostId, isCancelled: isCancelled), reason);
