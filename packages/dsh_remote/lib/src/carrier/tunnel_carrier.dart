@@ -229,7 +229,11 @@ class RemoteTunnelCarrier extends DshCarrier implements WorkspaceUploadCarrier {
   Future<RemoteHostSession>? _opening;
   Timer? _health;
   Future<bool>? _probing;
+  Duration? _probingTimeout;
   bool _closed = false;
+  /// True once this carrier has opened a session: the mux's automatic redials
+  /// after that are recoveries (spec §6.2 fast-switch), the first open is not.
+  bool _everConnected = false;
   RemoteFailure? _lastFailure;
   final StreamController<RemoteFailure> _failures = StreamController.broadcast();
   final StreamController<RemoteHostSession> _sessions = StreamController.broadcast();
@@ -260,6 +264,10 @@ class RemoteTunnelCarrier extends DshCarrier implements WorkspaceUploadCarrier {
 
   /// The live connection, if any.
   RemoteHostSession? get session => _session;
+
+  /// True after the first successful session open. The account's opener reads
+  /// it to tell a fresh connection from a recovery redial (spec §6.2).
+  bool get everConnected => _everConnected;
 
   /// Capabilities of the live (or last) Host connection.
   List<String> get capabilities => _lastCapabilities;
@@ -370,6 +378,7 @@ class RemoteTunnelCarrier extends DshCarrier implements WorkspaceUploadCarrier {
       throw const DshClosedException('remote carrier closed');
     }
     _session = session;
+    _everConnected = true;
     _lastFailure = null;
     _lastCapabilities = session.capabilities;
     unawaited(
@@ -400,11 +409,23 @@ class RemoteTunnelCarrier extends DshCarrier implements WorkspaceUploadCarrier {
     });
   }
 
-  /// Checks an established tunnel now; simultaneous checks share one RPC.
+  /// Checks an established tunnel now. A tighter budget never waits on a
+  /// looser in-flight check (a 2 s kick probe must not be stretched to the
+  /// periodic 10 s health-check deadline). A looser budget reuses a tighter
+  /// in-flight one: a local timeout closes the session and records the same
+  /// failure, and the loose check's later timeout sees `_session != session`
+  /// and reports healthy, so the verdict is shared exactly once.
   Future<bool> probe({Duration? timeout}) {
     final session = _session;
     if (session == null) return Future.value(true);
-    return _probing ??= _check(session, timeout ?? healthTimeout).whenComplete(() => _probing = null);
+    final budget = timeout ?? healthTimeout;
+    final inFlight = _probing;
+    if (inFlight != null && _probingTimeout! <= budget) return inFlight;
+    _probingTimeout = budget;
+    return _probing = _check(session, budget).whenComplete(() {
+      _probing = null;
+      _probingTimeout = null;
+    });
   }
 
   Future<bool> _check(RemoteHostSession session, Duration timeout) async {

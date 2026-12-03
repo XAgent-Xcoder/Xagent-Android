@@ -519,6 +519,25 @@ void main() {
       expect(asked, isFalse);
     });
 
+    test('a tighter probe budget is never stretched by an in-flight looser one', () async {
+      final target = await signInAndFindHost();
+      final client = await account.connectHost(target, muxOptions: fastMux);
+      final before = host.rpcMethods.where((m) => m == 'harness.transport.describe').length;
+      host.stallDescribe = true;
+      // The 10 s periodic-style probe is in flight and stalling.
+      final loose = client.remoteCarrier!.probe();
+      // A kick probe with a 200 ms budget must NOT await the loose one: it
+      // issues its own tighter check and times out at the tight deadline.
+      final start = DateTime.now();
+      final strict = client.remoteCarrier!.probe(timeout: const Duration(milliseconds: 200));
+      expect(identical(strict, loose), isFalse, reason: 'a tighter budget must not reuse a looser in-flight check');
+      expect(await strict, isFalse);
+      expect(DateTime.now().difference(start) < const Duration(seconds: 3), isTrue, reason: 'the strict probe timed out on its own budget');
+      host.stallDescribe = false;
+      await loose; // the loose one eventually resolves too
+      expect(host.rpcMethods.where((m) => m == 'harness.transport.describe').length, before + 2);
+    });
+
     test('probe detects a stalled tunnel, shares its RPC, and reconnects', () async {
       final target = await signInAndFindHost();
       final client = await account.connectHost(target, muxOptions: fastMux);
