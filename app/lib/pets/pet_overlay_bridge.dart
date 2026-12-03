@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../companion/companion_float.dart';
+import '../state/idle_sync.dart';
 import '../state/live_activity_state.dart';
 import '../ui/common/app_dialog.dart';
 import 'overlay_channel.dart';
@@ -27,6 +28,9 @@ final petOverlayBridgeProvider = Provider<void>((ref) {
   ref.watch(petOverlayActionBridgeProvider);
   // The status bar's live activity tells the same state in words.
   ref.watch(liveActivityBridgeProvider);
+  // The idle sync pass refreshes recent conversations while the host is
+  // connected and no turn is running; it fires from the same signal graph.
+  ref.watch(idleSyncControllerProvider);
   ref.listen<PetState>(petStateProvider, (previous, next) {
     if (previous == next) return;
     final push = ref.read(petOverlayPushProvider);
