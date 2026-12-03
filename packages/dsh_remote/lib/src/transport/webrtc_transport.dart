@@ -50,7 +50,9 @@ class WebRtcTransport implements SecureHandshakeTransport {
   /// still tried. Each new attempt fetches its own credentials. TURN is
   /// dropped unless `transport.turn` was negotiated. [timeout] is the local
   /// negotiation deadline; the Server's `webrtcFallbackTimeoutMs` wins when
-  /// longer, within a 15 s safety ceiling.
+  /// longer, within a 15 s safety ceiling. The recovery fast switch (spec
+  /// §6.2) passes [honorServerTimeout] false: its budget is a wakeup probe and
+  /// must not be inflated back to the Server's 12~15 s fallback window.
   ///
   /// Throws [WebRtcUnavailable] when no DataChannel opened, and the
   /// [RemoteTransportException] of the Control socket when that one failed;
@@ -62,10 +64,11 @@ class WebRtcTransport implements SecureHandshakeTransport {
     Duration timeout = const Duration(seconds: 8),
     Duration iceServersTimeout = const Duration(seconds: 10),
     bool relayOnly = false,
+    bool honorServerTimeout = true,
   }) async {
     final transport = WebRtcTransport._(control).._relayOnly = relayOnly;
     try {
-      await transport._negotiate(connector, iceServers, timeout, iceServersTimeout);
+      await transport._negotiate(connector, iceServers, timeout, iceServersTimeout, honorServerTimeout);
       return transport;
     } on Object catch (error) {
       await transport._abort();
@@ -134,6 +137,7 @@ class WebRtcTransport implements SecureHandshakeTransport {
     Future<List<RemoteIceServer>> Function(String connectionId) fetchIceServers,
     Duration localTimeout,
     Duration iceServersTimeout,
+    bool honorServerTimeout,
   ) async {
     final opening = _opening = Completer<void>();
     // Awaited below; failures may land before that.
@@ -166,8 +170,10 @@ class WebRtcTransport implements SecureHandshakeTransport {
       throw const WebRtcUnavailable('No negotiated TURN server is available.', turnUnavailable: true);
     }
     final server = _control.webrtcFallbackTimeout;
-    // Honor the Server budget only within a finite local safety ceiling.
-    final requested = server != null && server > localTimeout ? server : localTimeout;
+    // Honor the Server budget only within a finite local safety ceiling. A
+    // recovery redial's wakeup probe opts out: the Server's 12~15 s fallback
+    // window would defeat the 2 s budget entirely.
+    final requested = honorServerTimeout && server != null && server > localTimeout ? server : localTimeout;
     final timeout = requested > const Duration(seconds: 15) ? const Duration(seconds: 15) : requested;
     final RemotePeerConnection peer;
     try {

@@ -407,6 +407,8 @@ class RemoteAccount {
     this.compactHistory = false,
     this.directTimeout = const Duration(seconds: 8),
     this.iceServersTimeout = const Duration(seconds: 10),
+    this.recoveryDirectTimeout = const Duration(seconds: 2),
+    this.recoveryIceServersTimeout = const Duration(seconds: 2),
   }) : serverUrl = normalizeServerUrl(serverUrl ?? defaultRemoteServer),
        _secrets = secrets,
        _socketConnector = socketConnector {
@@ -457,6 +459,11 @@ class RemoteAccount {
   /// Budget for each connection's fresh STUN/TURN credential request,
   /// separate from the DataChannel negotiation deadline.
   final Duration iceServersTimeout;
+
+  /// Budget for the recovery fast switch (spec §6.2): a redial of a connected
+  /// Host treats the direct stage as a wakeup probe instead of a full hole-punch.
+  final Duration recoveryDirectTimeout;
+  final Duration recoveryIceServersTimeout;
   late final RemoteServerApi api;
   final SecretStore _secrets;
   final ControlSocketConnector? _socketConnector;
@@ -1288,6 +1295,41 @@ class RemoteAccount {
     if (pins.remove(hostId) != null) await _savePins(pins);
   }
 
+  /// Single-Host presence descriptor, the authoritative query for reconnect
+  /// (vs [listHosts]'s full-table pull). Throws [RemoteApiException]
+  /// (`DEVICE_NOT_FOUND`) when the device is not on this account; the caller
+  /// must treat that as a genuine absence and fall back to [listHosts].
+  Future<RemoteHost> describeHost(String hostId) => _guard(() async {
+    final peer = await _withToken((token) => api.device(token, hostId));
+    final pins = await _loadPins();
+    final pin = pins[hostId];
+    final key = peer.role == 'host' && identityKeyPattern.hasMatch(peer.identityKey) ? peer.identityKey : null;
+    final trust = key == null
+        ? RemoteHostTrust.unknown
+        : pin == null
+        ? RemoteHostTrust.unpinned
+        : pin.identityKey == key
+        ? RemoteHostTrust.pinned
+        : RemoteHostTrust.keyChanged;
+    return RemoteHost(
+      id: peer.deviceId,
+      name: peer.name,
+      platform: peer.platform,
+      // Absence of a presence verdict is not an offline verdict: the authoritative
+      // check is the `api.device` call inside connectHost, which throws HOST_OFFLINE
+      // only when the Server reports online == false. A single-Host lookup without
+      // a listing to fall back on keeps attempting the connection.
+      online: peer.online ?? true,
+      trust: trust,
+      harnessVersion: peer.harnessVersion,
+      pluginVersion: peer.clientVersion,
+      lastSeenAt: peer.lastSeenAt,
+      identityKey: key,
+      pinnedIdentityKey: pin?.identityKey,
+      membershipId: peer.membershipId,
+    );
+  });
+
   Future<Map<String, _Pin>> _loadPins() async {
     final cached = _pins;
     if (cached != null) return cached;
@@ -1374,7 +1416,13 @@ class RemoteAccount {
     late final RemoteTunnelCarrier carrier;
     carrier = RemoteTunnelCarrier(
       hostId: host.id,
-      open: (last) => _openHostSession(host, last, confirmNewHost, historyMode, () => carrier.isClosed),
+      // The mux auto-redials through this opener after a drop: the first open
+      // is a fresh connection, anything after the carrier has connected is a
+      // recovery (spec §6.2 fast-switch). A pinned (already paired) Host takes
+      // the fast switch on a cold-start redial too: the carrier is new, but the
+      // Host is known — a 2 s direct probe, never a 30 s+ hole-punch.
+      open: (last) => _openHostSession(host, last, confirmNewHost, historyMode, () => carrier.isClosed,
+          carrier.everConnected || host.trust == RemoteHostTrust.pinned),
       healthInterval: healthInterval,
       healthTimeout: healthTimeout,
       tracer: tracer,
@@ -1422,10 +1470,11 @@ class RemoteAccount {
     RemoteFailure? previous,
     HostTrustPrompt? confirm,
     _HistoryMode historyMode,
-    bool Function() isCancelled,
-  ) async {
+    bool Function() isCancelled, [
+    bool isRecovery = false,
+  ]) async {
     try {
-      return await _openHostSessionOnce(host, previous, confirm, historyMode, isCancelled);
+      return await _openHostSessionOnce(host, previous, confirm, historyMode, isCancelled, isRecovery);
     } on RemoteConnectException {
       rethrow;
     } on Object catch (error) {
@@ -1438,8 +1487,9 @@ class RemoteAccount {
     RemoteFailure? previous,
     HostTrustPrompt? confirm,
     _HistoryMode historyMode,
-    bool Function() isCancelled,
-  ) async {
+    bool Function() isCancelled, [
+    bool isRecovery = false,
+  ]) async {
     final identity = _identity;
     if (identity == null || _credentials == null) {
       throw const RemoteConnectException(
@@ -1474,11 +1524,11 @@ class RemoteAccount {
     // (refresh once when the token is refused).
     _TransportSelection selection;
     try {
-      selection = await _connectTransport(token, host.id, isCancelled);
+      selection = await _connectTransport(token, host.id, isCancelled, isRecovery: isRecovery);
     } on RemoteTransportException catch (error) {
       if (error.code != 'AUTH_INVALID' && error.code != 'TOKEN_EXPIRED') rethrow;
       token = await accessToken(forceRefresh: true);
-      selection = await _connectTransport(token, host.id, isCancelled);
+      selection = await _connectTransport(token, host.id, isCancelled, isRecovery: isRecovery);
     }
     final transport = selection.transport;
 
@@ -1623,7 +1673,21 @@ class RemoteAccount {
   /// the Host may still hold state for the old one. Noise always starts only
   /// after the final data plane is chosen. Recent failures skip the bad path
   /// for 45 seconds; a changed native network hint clears that cooldown.
-  Future<_TransportSelection> _connectTransport(String token, String hostId, bool Function() isCancelled) async {
+  ///
+  /// [isRecovery] (spec §6.2): the redial of a previously connected Host takes
+  /// the fast switch — a cellular route (no LAN candidate) goes straight to
+  /// the Relay with zero wait; a Wi-Fi route keeps the LAN/P2P direct stage
+  /// but caps it at [recoveryDirectTimeout] and skips the TURN stage. The
+  /// first connection of a Host keeps the standard ladder: a fresh dial may
+  /// need to hole-punch across WANs, which the recovery budget would cut off.
+  /// [preferred] is never rewritten, so the network-hint key (which clears the
+  /// cooldowns on a route change) keeps reflecting the physical route alone.
+  Future<_TransportSelection> _connectTransport(
+    String token,
+    String hostId,
+    bool Function() isCancelled, {
+    bool isRecovery = false,
+  }) async {
     final connector = peerConnector;
     if (connector == null) {
       return _TransportSelection(
@@ -1652,6 +1716,16 @@ class RemoteAccount {
     RemoteNetworkFallbackReason? reason = skipDirect ? RemoteNetworkFallbackReason.directRecentlyFailed : null;
     var wantDirect = !skipDirect && preferred.any((p) => p == RemoteTransportMode.lan || p == RemoteTransportMode.p2p);
     var wantTurn = !skipTurn && preferred.contains(RemoteTransportMode.turn);
+    // The recovery fast switch (spec §6.2). The redial of a connected Host
+    // treats the direct stage as a wakeup probe, not a full hole-punch: it
+    // keeps whatever direct candidates the route offers (LAN answers in ~1 s
+    // on the same network, cellular offers none and takes the Relay at zero
+    // wait) but caps the budget at [recoveryDirectTimeout] and drops the TURN
+    // stage — it is WebRTC through the relay server, strictly slower than the
+    // plain relay that follows it. The first connection keeps the standard
+    // 8 s / TURN ladder, so a fresh dial can still hole-punch across WANs.
+    if (isRecovery) wantTurn = false;
+    final directBudget = isRecovery ? recoveryDirectTimeout : directTimeout;
     // Credentials belong to a connectionId. A failed direct-stage lookup
     // must not suppress a fresh lookup on the separately authorized TURN stage.
     Future<List<RemoteIceServer>> fetchIce(String id) => api.turnCredentials(token, id);
@@ -1672,8 +1746,9 @@ class RemoteAccount {
           control: control,
           connector: connector,
           iceServers: fetchIce,
-          timeout: directTimeout,
-          iceServersTimeout: iceServersTimeout,
+          timeout: directBudget,
+          iceServersTimeout: isRecovery ? recoveryIceServersTimeout : iceServersTimeout,
+          honorServerTimeout: !isRecovery,
         );
         return _TransportSelection(rtc, reason);
       } on WebRtcUnavailable catch (error) {
@@ -1692,9 +1767,10 @@ class RemoteAccount {
           control: control,
           connector: connector,
           iceServers: fetchIce,
-          timeout: directTimeout,
-          iceServersTimeout: iceServersTimeout,
+          timeout: directBudget,
+          iceServersTimeout: isRecovery ? recoveryIceServersTimeout : iceServersTimeout,
           relayOnly: true,
+          honorServerTimeout: !isRecovery,
         );
         return _TransportSelection(rtc, reason);
       } on WebRtcUnavailable catch (error) {

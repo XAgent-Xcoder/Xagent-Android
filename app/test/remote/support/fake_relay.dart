@@ -60,6 +60,16 @@ class FakeRelayBackend implements RelayBackend {
   }
 
   @override
+  Future<RelayHost?> describeHost(String hostId) async {
+    if (listError case final error?) throw error;
+    if (user == null) return null;
+    for (final h in hosts) {
+      if (h.id == hostId) return h;
+    }
+    return null;
+  }
+
+  @override
   void approveHost(RelayHost host) => approved.add(host.id);
 
   @override

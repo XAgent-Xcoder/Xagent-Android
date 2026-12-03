@@ -171,6 +171,13 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
   });
 
   @override
+  Future<RelayHost?> describeHost(String hostId) => _map(() async {
+    final host = await account.describeHost(hostId);
+    _hosts[host.id] = host;
+    return _host(host);
+  });
+
+  @override
   void approveHost(RelayHost host) {
     final fp = host.fingerprint;
     if (fp != null) _approved[host.id] = fp;

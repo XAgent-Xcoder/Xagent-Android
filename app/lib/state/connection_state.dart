@@ -217,6 +217,14 @@ final hostLinkProvider = Provider.autoDispose.family<HostLink?, HostRef>((ref, h
         // Fresh presence straight from the server (the account list on the
         // remote page refreshes on its own).
         resolveHost: () async {
+          // Known-paired Host: skip the full-table pull; the single-Host
+          // presence query inside connectHost is authoritative and fresh.
+          try {
+            final single = await backend.describeHost(host.id);
+            if (single != null) return single;
+          } on Object {
+            // Not on the account, or an old server without the endpoint.
+          }
           final hosts = await backend.listHosts(refresh: true);
           for (final h in hosts) {
             if (h.id == host.id) return h;

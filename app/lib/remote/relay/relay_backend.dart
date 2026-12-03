@@ -160,6 +160,11 @@ abstract class RelayBackend {
   /// Hosts on the account with live presence. [refresh] bypasses caches.
   Future<List<RelayHost>> listHosts({bool refresh = false});
 
+  /// Single-Host presence, authoritative on reconnect (vs [listHosts]'s
+  /// full-table pull). Throws a `notLoggedIn` [HostLinkError] when the device
+  /// is not on this account; the caller falls back to [listHosts].
+  Future<RelayHost?> describeHost(String hostId);
+
   /// The person confirmed [host]'s fingerprint: pin it on the next connect,
   /// but only if the Host still presents exactly that key.
   void approveHost(RelayHost host);
@@ -231,6 +236,9 @@ class UnavailableRelayBackend implements RelayBackend {
 
   @override
   Future<List<RelayHost>> listHosts({bool refresh = false}) async => const [];
+
+  @override
+  Future<RelayHost?> describeHost(String hostId) async => null;
 
   @override
   void approveHost(RelayHost host) {}

@@ -356,7 +356,10 @@ void main() {
       expect(server.relayAttaches, hasLength(2));
       expect(server.relayFrames, greaterThan(0));
       expect(server.controlRelayFrames, 0);
-      expect(fallbacks, ['directRecentlyFailed']);
+      // Recovery fast switch (spec §6.2): the redial skipped the TURN stage
+      // entirely, so the direct-stage cooldown no longer surfaces through a
+      // TURN failure — the onDirectFallback callback fires nothing.
+      expect(fallbacks, isEmpty);
     });
 
     test('TURN servers are dropped unless transport.turn was negotiated', () async {

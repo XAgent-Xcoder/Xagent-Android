@@ -106,17 +106,24 @@ iOS 的 `host_live_activity_state.dart` 只对远程 managed 会话调用 `manag
 
 1. **唤醒探活超时过长（干等 10 秒）**：回前台或切网时 `network_watch.dart` 触发 `kick()` → `relay_backend.dart` 调 `probe()` → `packages/dsh_remote` 的 `tunnel_carrier.dart` 在旧隧道发送 `harness.transport.describe`，默认 `healthTimeout = 10s`。锁屏期间底层 Socket/NAT 失效后，必须傻等 10 秒超时才判定断开并启动重连。
 2. **重连前冗余串行查全量主机**：`RelayHostLink._connectOnce` 的 `resolveHost` 每次刷新整表，且冷启动时 `DshRemoteRelayBackend._hosts` 内存表为空会再次触发 `listHosts()`（先拉列表再并发查全部设备描述），随后 `remote_account.dart` 的 `_openHostSessionOnce` 第一步又按目标 ID 单独调一次 `api.device(token, host.id)` 核验角色、公钥格式、固定公钥与在线状态，造成重复串行 RTT。
-3. **选路串行等待 ICE 超时（再等 8~23 秒）**：断线重连按 LAN/P2P（默认 8s，上限 15s）→ TURN（8s）→ Relay 串行回落；一旦当前网络直连不通，需等完整 ICE 超时后才落回几百毫秒即可接通的 Relay。
-4. **冷启动缺少本地会话持久化快照**：`chat_state.dart` 的 `_transcript` 仅驻留内存（热恢复时已有保留，并在后台满 30 秒切 `_quiet` 停 token 流、回前台自动重订阅）；一旦进程被回收，冷启动进入会话必须白屏等待整条远程隧道建连并拉完 `session/follow` 快照。
+3. **选路串行等待 ICE 超时与 Server 抬升陷阱（异地 Wi-Fi 最坏可达 30s+）**：同一客户端 `deviceId` 受服务端单控制连接限制（并发拨 WebRTC 与纯 Relay 会触发 `4003 CONNECTION_REPLACED` 互踢），协议未改前只能串行回落。串行耗时叠加有三层原因：
+   - 直连与 TURN 阶段共用 `directTimeout = 8s`（`remote_account.dart`），且每轮协商前还先跑默认 `iceServersTimeout = 10s` 的 `turnCredentials` 请求；
+   - **Server 超时抬升陷阱**：`webrtc_transport.dart`（`_negotiate`）读取 `hello.ack.webrtcFallbackTimeoutMs`（线上 Server 下发 `12000~15000ms`），当服务端值大于本地 `timeout` 时会直接把本地值抬高至最高 **15s**。注意测试桩 `FakeRemoteServer.webrtcFallbackTimeoutMs` 默认为 `null`——若只改 `RemoteAccount` 侧超时而不改 `WebRtcTransport`，单测全绿但连线上真实 Server 仍会被抬回 12~15s；
+   - 串行走完 `直连 15s → 重建控制通道 → TURN 15s` 后才落回几百毫秒即可接通的纯 Relay，累计等待可达 **30s+**。
+4. **冷启动缺少本地会话持久化快照与自动回连**：`chat_state.dart` 的 `_transcript` 仅驻留内存（热恢复时已有保留，并在后台满 30 秒切 `_quiet` 停 token 流、回前台自动重订阅）；一旦进程被回收，冷启动既不会自动连回上次活跃主机，进入会话也必须白屏等待整条远程隧道建连并拉完 `session/follow` 快照。
 
 ### 6.2 改造方案与测量要求
 
-- **缩短唤醒探活预算并按底层 session 去重**：同步共享包按底层 `RemoteHostSession` 合并在途探活 RPC，前后台切换与网络变化触发的 `kick()` 使用 `1.5~2s` 探活预算并合并重复触发；超时即关闭失效旧通道切入重建，迟到的旧回包不得关闭新连接。
-- **已配对 Host 单机恢复拨号与按意图启用 Relay 优先**：
-  - 已知账号下已配对的 Host（含冷启动从持久化账号与 `hostId` 恢复）直接按 ID 进入单机恢复入口，同时绕过 `RelayHostLink.resolveHost` 全表刷新与 `DshRemoteRelayBackend._hosts` 内存表未命中时的全量 `listHosts()`，保留单机 `api.device` 授权查询、固定公钥校验与明确 `offline → HOST_OFFLINE` 判定（注：`online` 字段缺省时单机路径继续尝试连接，旧列表路径可读 `listing.online`）；首次发现设备仍走列表。预期正常恢复零次列表查询、一次目标描述查询。
-  - **快照优先（`snapshotFirst`）与恢复 Relay 优先（`relayPreferred`）独立开关**，拨号原因随连接请求显式传递：常规首次连接保留 LAN/P2P 直连优先，旧连接探活成功继续复用；**仅在前台探活失败后重建、冷启动恢复上次活跃会话两种意图下**允许 Relay 优先。两端使用同版共享包按四组开关组合对照测量 T4（Host 就绪）、T6（最新内容上屏）、T7（交互收到 Host 确认）及中继流量。
-- **最近活跃会话本地快照缓存 + 网络快照先行**：按 `account + host + sessionId` 隔离持久化近期可渲染内容与连续历史位置（切换账号隔离、退出账号清理，严禁写入密钥或原始凭据）。本地缓存解决冷启动 **0ms 打开就有正文可读**，`snapshotFirst` 解决连上 Host 后**不等历史缺口分页补齐即可显示最新进展并开放交互**；已过期审批按 Host 最新快照校正。断网、电脑休眠或授权失效时明确显示原因与操作入口。
-- **真机基准与复测**：固定 Host 在线，分别测试同一 Wi-Fi 短暂切后台、锁屏 5 分钟与 30 分钟、进程被回收后冷启动，以及 Wi-Fi 切蜂窝。以回前台或冷启动为起点，记录 T0–T7 各阶段耗时（冷启动另记外部启动 L→T0 开销），重点对照可读时间、Host 连通时间与可交互时间。
+- **缩短唤醒探活预算并按底层 session 去重**：同步共享包按底层 `RemoteHostSession` 合并在途探活 RPC（避免与 25s 周期健康检查预算互吞），前后台切换与网络变化触发的 `kick()` 使用 `1.5~2s` 探活预算并合并重复触发；超时即关闭失效旧通道切入重建，迟到的旧回包不得关闭新连接。
+- **已配对 Host 单机恢复拨号与自适应串行快切**：
+  - **按 ID 单机直查**：已知账号下已配对的 Host（含冷启动从持久化账号与 `hostId` 恢复）直接走 `describeHost(hostId)` 单机恢复入口，绕过 `RelayHostLink.resolveHost` 全表刷新与 `DshRemoteRelayBackend._hosts` 内存表未命中时的全量 `listHosts()`，保留单机 `api.device` 授权查询、固定公钥校验与明确 `offline → HOST_OFFLINE` 判定（`online` 字段缺省时单机路径继续尝试连接，旧列表路径可读 `listing.online`）；首次发现设备仍走列表。同时持久化上次活跃主机，冷启动自动发起重连。
+  - **按路由与配对状态自适应串行快切（替代手动 `relayPreferred` 二元开关）**：实测同局域网直连（~1.1s）比纯 Relay（~4.7s）快约 4 倍，不能全局强开 Relay。快切触发条件**必须判定「已配对主机（本地已有 pinned 公钥 `alreadyPaired`，或 `alreadyPaired || carrier.everConnected`）」**，不能只看运行期 `carrier.everConnected`（否则异地咖啡厅 Wi-Fi **冷启动**连已配对主机时 `everConnected == false`，仍会卡满 30s+）；仅首次未配对主机保留完整 `8~15s + TURN` 跨网打洞阶梯：
+    1. **蜂窝路由（`RemoteNetworkRoute.remote`，无 `lan` 候选）**：直接走纯 Relay，**0s 等待**；
+    2. **Wi-Fi 路由（`RemoteNetworkRoute.local`）**：保留 LAN/P2P 直连探针（保住同局域网 ~1s 体验），将预算压至 `recoveryDirectTimeout = 2s`、`recoveryIceServersTimeout = 2s`，且**跳过 TURN 阶段（`wantTurn = false`）**，探针超时立即新建独立 `connectionId` 的纯 Relay 连接完成 Noise 握手（Server 在 WebRTC 阶段仅做无状态 `signal.*` 转发，客户端提前断旧连拨新连无协议副作用）；
+    3. **截断 Server 超时抬升（必改 `webrtc_transport.dart`）**：给 `WebRtcTransport.negotiate` 增加显式参数（如 `bool honorServerTimeout = true`），快切路径传 `false`，禁止 `hello.ack.webrtcFallbackTimeoutMs` 将本地 `2s` 抬回 `12~15s`；**回归单测必须显式设置 `server.webrtcFallbackTimeoutMs = 15000`** 验证未发生抬升；
+    4. **保护 45s 失败冷却表（`_directCooldown`）**：快切策略只作用于 `wantDirect / wantTurn / timeout`，**严禁改写用于计算 `hintKey` 的 `preferred` 列表**，防止首次拨号与恢复拨号切换时误清 45s 直连失败冷却。
+- **最近活跃会话本地快照缓存 + `snapshotFirst` 默认开启**：`snapshotFirst` 在无历史缺口时与原逻辑完全一致，有缺口时先渲染最新进展并开放交互、后台异步分页补洞，直接设为默认开启（`true`）。同时按 `account + host + sessionId` 隔离持久化近期可渲染内容与连续历史位置（切换账号隔离、退出账号清理，严禁写入密钥或原始凭据），实现冷启动 **0ms 打开即有正文可读**；已过期审批按 Host 最新快照校正，断网、电脑休眠或授权失效时明确显示原因与操作入口。
+- **真机基准与复测**：固定 Host 在线，分别测试同一 Wi-Fi 短暂切后台、锁屏 5 分钟与 30 分钟、异地 Wi-Fi 冷启动与回前台、进程被回收后冷启动，以及 Wi-Fi 切蜂窝。以回前台或冷启动为起点，记录 T0–T7 各阶段耗时（冷启动另记外部启动 L→T0 开销），重点对照可读时间、Host 连通时间与可交互时间。
 
 ## 7. 分批实施计划（Android 客户端 + Host 插件 + Server）
 
@@ -129,6 +136,6 @@ iOS 的 `host_live_activity_state.dart` 只对远程 managed 会话调用 `manag
 | 批次 | 范围 | 核心改动 | 交付效果 |
 |---|---|---|---|
 | **第 1 批** | 纯 Android 客户端 | 1. 新增运行期前台服务 `LiveTaskService`（`specialUse` + 受限 `PARTIAL_WAKE_LOCK`），非终态时直接复用 `LiveActivity.ID (3083)` 通知做 `startForeground`，进入终态或取消时立即 `STOP_FOREGROUND_DETACH` 停服务释放锁；<br>2. 对齐本机 `DshService` 生命周期与重启后残留“运行中”卡片的落盘回读收敛；<br>3. 完善多厂商通知提升开关（`ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`）与后台省电放行引导联动。 | 不改服务端，直接解决国内外所有安卓机型在返回桌面、切换 App、锁屏期间断连与灵动岛不刷新的问题；任务运行期回 App 零重连。 |
-| **第 2 批** | Android 客户端 + 共享包 `dsh_client` / `dsh_remote` | 1. 优先落地已配对 Host 按 ID 单机恢复拨号（含冷启动绕过 `_hosts` 空表全量 `listHosts`）；<br>2. 同步共享包按 session 合并探活 + `2s` 前台预算、`snapshotFirst` 独立开关，以及仅在探活失败重建/冷启动恢复会话时按拨号意图启用 Relay 优先；<br>3. 为最近活跃会话增加按 `account + host + sessionId` 隔离的本地脱敏消息快照缓存。 | 电梯断网、切 Wi-Fi/5G、长时间离开或进程被杀冷启动回 App 时，首屏 0ms 秒开历史消息，连上即显最新进展并快速恢复交互。 |
+| **第 2 批** | Android 客户端 + 共享包 `dsh_client` / `dsh_remote` | 1. 已配对 Host 按 ID 单机恢复拨号（含冷启动绕过 `_hosts` 空表全量 `listHosts` 及自动重连上次活跃主机）；<br>2. 共享包按 session 合并探活 + `2s` 前台预算；已配对 Host 启用自适应串行快切（蜂窝 0s 直走 Relay；Wi-Fi 压至 `2s` 直连探针 + `2s` 凭据超时 + 跳过 TURN + **`WebRtcTransport` 传 `honorServerTimeout: false` 拦截服务端 15s 抬升**，单测显式设 `webrtcFallbackTimeoutMs = 15000`）；<br>3. 默认开启 `snapshotFirst = true`，并为最近活跃会话增加按 `account + host + sessionId` 隔离的本地脱敏消息快照缓存。 | 电梯断网、异地 Wi-Fi、切 5G、长时间离开或进程被杀冷启动回 App 时，首屏 0ms 秒开历史消息，~0~2 秒内连上即显最新进展并恢复交互。 |
 | **第 3 批** | 电脑端 Host 插件 + `agent.xcodex.vip` Server | 1. Host 新增统一 `liveActivity/track`（兼容旧 `managedAgent/trackLiveActivity`），将原生 DSH、Claude Code、Codex 统一纳入 `runRef` + 单调 `revision` 7 态采集、设备订阅授权与断网补报；<br>2. Server 实现按账号/设备的 FCM/APNs 凭证管理、逐设备跃迁去重判断，以及 FCM HTTP v1 Data Message 投递。 | 打通四端统一的离线状态上报与全球推送后端底座。 |
 | **第 4 批** | 纯 Android 客户端 | 1. 接入 `firebase-messaging`，实现 `FcmPushService`（无 GMS 设备自动静默跳过），在 App 进程未启动时于纯 Kotlin 层校验账号/版本、持久化已处理事件并调用 `LiveActivity.kt` 刷新卡片及单次提醒；<br>2. Dart 侧接入 `liveActivity/track`（满足候选会话活跃且仍停留才换卡），闭合 `sessionId ↔ runRef` 冷启动点击跳转。 | 欧美、新加坡等全球 GMS 用户即使手动划掉后台或进程被系统回收，仍能实时收到灵动岛/任务卡更新并点击秒回原会话。 |
