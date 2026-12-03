@@ -16,8 +16,10 @@ import android.util.Log
  * [LiveActivity] already posts (id [LiveActivity.ID], channel [LiveActivity.CHANNEL]) as its
  * foreground notification: 一卡两用, never a second resident entry. The moment the card goes
  * terminal (done / failed / stopped / ended) or is cancelled, [setActive] is told `false` and
- * this service detaches, releases its wake lock and stops — no notification is left behind, so
- * idle state costs nothing.
+ * this service stops with [Service.STOP_FOREGROUND_DETACH] — releasing its wake lock and the
+ * foreground flag while the finished card is deliberately left behind to run its one-hour
+ * terminal window (spec §3). A plain `stopService()` would have the system remove the bound
+ * notification too, making the result card vanish the instant it lands.
  *
  * Not sticky: with no card there is nothing to show, so it isn't brought back after the process
  * dies. A restricted [PowerManager.PARTIAL_WAKE_LOCK] is held for the non-terminal window.
@@ -28,6 +30,17 @@ class LiveTaskService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_DETACH) {
+            // Detach before destroying: stopService() on a foreground service makes the system
+            // pull the bound notification with it, so a finished card would vanish the instant it
+            // lands. DETACH keeps the one-hour terminal card (spec §3) in the shade / island while
+            // the keep-alive service and its wake lock go away.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_DETACH)
+            @Suppress("DEPRECATION")
+            else stopForeground(false)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val notification = LiveActivity.lastNotification
         if (notification == null) {
             // Race: the card hasn't been posted yet (or is already terminal). Nothing to ride on.
@@ -69,13 +82,15 @@ class LiveTaskService : Service() {
 
         @Volatile private var active = false
 
+        private const val ACTION_STOP_DETACH = "io.github.ccch1mneyyy.dsh_app.LIVE_STOP_DETACH"
+
         /** Starts or stops the service to match [on]; a no-op when it already matches. */
         fun setActive(context: Context, on: Boolean) {
             if (on == active) return
             active = on
             try {
                 val intent = Intent(context, LiveTaskService::class.java)
-                if (on) context.startForegroundService(intent) else context.stopService(intent)
+                if (on) context.startForegroundService(intent) else context.startService(intent.setAction(ACTION_STOP_DETACH))
             } catch (e: Exception) {
                 // Background start refused (a vendor policy): the card still shows while the
                 // process lives; only the keep-alive is lost, matching the pet's fallback.
