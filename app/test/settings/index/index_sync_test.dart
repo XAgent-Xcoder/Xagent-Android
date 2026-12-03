@@ -90,6 +90,9 @@ const _sections = {
 const _aliases = {
   SettingsPageId.phone: {'page:background'},
   SettingsPageId.engine: {'page:background', 'page:diagnostics'},
+  // 实时活动 section: the keep-alive guide entry (a page:background alias) is
+  // reachable from the notification settings too.
+  SettingsPageId.notifications: {'page:background'},
 };
 
 /// Pumps the page in Chinese, checks it, then again in English.

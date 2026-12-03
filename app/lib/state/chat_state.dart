@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import '../usage/usage_stats.dart';
 import 'attachments.dart';
 import 'chat_error_text.dart';
+import 'chat_snapshot_cache.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
 import 'models_state.dart';
@@ -519,6 +520,26 @@ class ChatController extends Notifier<ChatState> {
   /// replacement attachment is a new submission even with the same name.
   ({String content, String requestId})? _unsettled;
 
+  /// The cold-start cache has already been offered to this transcript (once per
+  /// process life: a warm transcript must not be repainted from stale bytes).
+  bool _cacheWarmed = false;
+
+  /// The cache key's account boundary: the relay's server origin (a conversation
+  /// on one server is not another's), or a fixed token for the on-device engine
+  /// and SSH hosts, which have no account.
+  String _cacheAccountScope(HostRef host) {
+    switch (host.kind) {
+      case HostKind.relay:
+        return ref.read(relayBackendProvider).serverLabel;
+      case HostKind.local:
+        return 'local';
+      case HostKind.ssh:
+        return 'ssh';
+      case HostKind.orca:
+        return 'orca';
+    }
+  }
+
   /// Device minus Host clock; null until a live event was seen (and always
   /// null on the on-device engine, which shares the clock).
   Duration? _skew;
@@ -624,6 +645,12 @@ class ChatController extends Notifier<ChatState> {
     // Not connected is a screen state (the composer explains it), not an
     // error. What was loaded stays until a new snapshot replaces it.
     if (client == null) return _retained(loading: false);
+    // A cold start (or a process that was killed) has an empty transcript until
+    // the tunnel is up and the `session/follow` snapshot lands. Warm it from
+    // the last rendered events so the first screen shows the body at 0 ms. The
+    // authoritative snapshot clears and replaces the warm events; a live
+    // transcript is never repainted from stale bytes.
+    _warmFromCache();
     _sameClock = ref.read(activeConnectionProvider).value!.isLocal;
     if (_sameClock) {
       _quiet = false;
@@ -646,6 +673,58 @@ class ChatController extends Notifier<ChatState> {
       }
     });
     return _retained(loading: _transcript.items.isEmpty);
+  }
+
+  /// Loads the cold-start cache into the transcript so a killed process's
+  /// conversation is readable before the tunnel is up. Fires at most once per
+  /// process life: a transcript that already has content is warm and must not
+  /// be repainted from stale bytes.
+  void _warmFromCache() {
+    if (_cacheWarmed || _transcript.items.isNotEmpty || _transcript.oldestSeq != null) return;
+    _cacheWarmed = true;
+    final host = ref.read(activeHostProvider);
+    unawaited(
+      ChatSnapshotCache.instance().then(
+        (cache) => cache.load(
+          ChatSnapshotCache.scopeKey(
+            accountScope: _cacheAccountScope(host),
+            hostKind: host.kind.name,
+            hostId: host.id,
+          ),
+          sessionId,
+        ),
+      ).then((snapshot) {
+        if (!ref.mounted || snapshot == null || snapshot.isEmpty) return;
+        for (final event in snapshot.events) {
+          final parsed = parseCachedEvent(event);
+          if (parsed == null) continue;
+          _transcript.apply(parsed);
+        }
+        _publish();
+      }).catchError((Object _) {}),
+    );
+  }
+
+  /// Persists the just-applied snapshot so the next cold start opens at 0 ms.
+  /// Saves only the durable, rendered events and the conversation title — the
+  /// cache is app-private and credential-masked, never secrets.
+  void _saveCacheSnapshot() {
+    final events = _transcript.events.toList();
+    if (events.isEmpty) return;
+    final host = ref.read(activeHostProvider);
+    unawaited(
+      ChatSnapshotCache.instance().then((cache) => cache.save(
+        ChatSnapshotCache.scopeKey(
+          accountScope: _cacheAccountScope(host),
+          hostKind: host.kind.name,
+          hostId: host.id,
+        ),
+        sessionId,
+        events,
+        title: _transcript.title,
+        hasMore: _transcript.hasMoreHistory,
+      )).catchError((Object _) {}),
+    );
   }
 
   /// How long the app may be out of sight before a running conversation on a
@@ -902,6 +981,9 @@ class ChatController extends Notifier<ChatState> {
               _synchronized = true;
               // One publication: no ready state containing the old inbox.
               _publish(freshSnapshot: true);
+              // The authoritative snapshot is on screen now: persist it so the
+              // next cold start opens at 0 ms.
+              _saveCacheSnapshot();
               if (!_syncReady.isCompleted) _syncReady.complete(true);
               _activateInteraction();
             } else if (changed) {

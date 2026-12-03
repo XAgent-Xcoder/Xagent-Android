@@ -11,6 +11,7 @@ import '../remote/link_status.dart';
 import '../remote/relay/dsh_remote_backend.dart';
 import 'android_features.dart';
 import 'app_info.dart';
+import 'chat_snapshot_cache.dart';
 import '../remote/relay/relay_backend.dart';
 import '../remote/relay/webrtc_peer.dart';
 import '../remote/secret_store.dart';
@@ -718,6 +719,10 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
     ref.read(readListCredentialEpochProvider.notifier).advance();
     await backend.logout();
     if (!_isCurrent(epoch, backend)) return;
+    // The account's conversations must not survive into the next sign-in:
+    // drop its cold-start snapshot cache (a different account reusing this
+    // device would otherwise read the previous account's messages).
+    unawaited(ChatSnapshotCache.instance().then((c) => c.clearAccount(backend.serverLabel)));
     unawaited(ref.read(activeHostProvider.notifier).forget((h) => h.kind == HostKind.relay));
     await _signedOut(epoch, backend);
   }

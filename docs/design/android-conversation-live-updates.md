@@ -1,6 +1,6 @@
 # Android 全会话实时活动、后台保活与离线推送方案
 
-状态：在线 7 态归约器（`app/lib/notify/task_card.dart`、`live_activity_state.dart`）与 Kotlin 通知渲染、1 小时终态窗口、紧凑胶囊状态词及普通卡降级（`LiveContent.kt`、`LiveActivity.kt`）已合入；任务期前台保活、极速重连与本地快照缓存、跨端 FCM 离线推送按 §7 分四批推进。
+状态：在线 7 态归约器（`app/lib/notify/task_card.dart`、`live_activity_state.dart`）与 Kotlin 通知渲染、1 小时终态窗口、紧凑胶囊状态词及普通卡降级（`LiveContent.kt`、`LiveActivity.kt`）已合入。**第 1 批已完成**：`LiveTaskService` 任务期前台保活（与 3083 卡合一、终态 `STOP_FOREGROUND_DETACH` 保留 1 小时结果卡）、本机引擎终止/进程重启后残留 running 卡收敛为 `ended`、`DshService` 启动清陈旧卡。**第 2 批已完成**：kick 探活 2s 预算与在飞周期探活的预算去重、已配对 Host `describeHost` 单机直查（绕过全量 `listHosts`）、恢复重拨串行快切（蜂窝 0s 直走 Relay、Wi-Fi 2s 直连探针 + 跳过 TURN + `honorServerTimeout:false` 拦截服务端 15s 抬升）、最近活跃会话按 `account + host + sessionId` 隔离的本地脱敏快照缓存（冷启动 0ms 首屏，`chat_snapshot_cache.dart`）及通知设置页后台省电放行入口。**第 2 批剩余**：`snapshotFirst` 网络快照先行（连上 Host 不等历史缺口补齐即可交互）。第 3、4 批（Host 插件/Server 跟踪与上报、FCM 离线推送）未开始。
 
 适用范围：Xagent Android 当前支持的所有对话，包括本机 DSH、远程原生 DSH、Claude Code、Codex，以及通过同一会话接口接入的其他来源（本仓 `app/ios` 为上游历史遗留目录，Android 构建不读取，iOS 由独立仓库维护）。[现有 Android 实时活动设计](live-activity.md)记录了早期实现、厂商调研及真机结论。
 
@@ -131,11 +131,11 @@ iOS 的 `host_live_activity_state.dart` 只对远程 managed 会话调用 `manag
 - **已完成（归约层）**：`app/lib/notify/task_card.dart`、`live_activity_state.dart`、`notify_state.dart`（7 态 `TaskCard`、粘性主任务归约、`_onAlert` 终态写入，见 `docs/superpowers/plans/2026-11-30-android-task-card-reducer.md`）。
 - **已完成（渲染层）**：`LiveContent.kt`、`LiveActivity.kt`、iOS 品牌与 7 态图标资源、不支持提升机型的普通卡降级、1 小时终态窗口、紧凑胶囊恒显状态词（见 `docs/superpowers/plans/2026-11-30-android-task-card-kotlin-render.md`）。
 
-后续分四批落地：
+后续分四批落地（进度：第 1 批已完成，第 2 批完成 1/2 项、剩 `snapshotFirst`，第 3/4 批未开始）：
 
 | 批次 | 范围 | 核心改动 | 交付效果 |
 |---|---|---|---|
-| **第 1 批** | 纯 Android 客户端 | 1. 新增运行期前台服务 `LiveTaskService`（`specialUse` + 受限 `PARTIAL_WAKE_LOCK`），非终态时直接复用 `LiveActivity.ID (3083)` 通知做 `startForeground`，进入终态或取消时立即 `STOP_FOREGROUND_DETACH` 停服务释放锁；<br>2. 对齐本机 `DshService` 生命周期与重启后残留“运行中”卡片的落盘回读收敛；<br>3. 完善多厂商通知提升开关（`ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`）与后台省电放行引导联动。 | 不改服务端，直接解决国内外所有安卓机型在返回桌面、切换 App、锁屏期间断连与灵动岛不刷新的问题；任务运行期回 App 零重连。 |
-| **第 2 批** | Android 客户端 + 共享包 `dsh_client` / `dsh_remote` | 1. 已配对 Host 按 ID 单机恢复拨号（含冷启动绕过 `_hosts` 空表全量 `listHosts` 及自动重连上次活跃主机）；<br>2. 共享包按 session 合并探活 + `2s` 前台预算；已配对 Host 启用自适应串行快切（蜂窝 0s 直走 Relay；Wi-Fi 压至 `2s` 直连探针 + `2s` 凭据超时 + 跳过 TURN + **`WebRtcTransport` 传 `honorServerTimeout: false` 拦截服务端 15s 抬升**，单测显式设 `webrtcFallbackTimeoutMs = 15000`）；<br>3. 默认开启 `snapshotFirst = true`，并为最近活跃会话增加按 `account + host + sessionId` 隔离的本地脱敏消息快照缓存。 | 电梯断网、异地 Wi-Fi、切 5G、长时间离开或进程被杀冷启动回 App 时，首屏 0ms 秒开历史消息，~0~2 秒内连上即显最新进展并恢复交互。 |
-| **第 3 批** | 电脑端 Host 插件 + `agent.xcodex.vip` Server | 1. Host 新增统一 `liveActivity/track`（兼容旧 `managedAgent/trackLiveActivity`），将原生 DSH、Claude Code、Codex 统一纳入 `runRef` + 单调 `revision` 7 态采集、设备订阅授权与断网补报；<br>2. Server 实现按账号/设备的 FCM/APNs 凭证管理、逐设备跃迁去重判断，以及 FCM HTTP v1 Data Message 投递。 | 打通四端统一的离线状态上报与全球推送后端底座。 |
-| **第 4 批** | 纯 Android 客户端 | 1. 接入 `firebase-messaging`，实现 `FcmPushService`（无 GMS 设备自动静默跳过），在 App 进程未启动时于纯 Kotlin 层校验账号/版本、持久化已处理事件并调用 `LiveActivity.kt` 刷新卡片及单次提醒；<br>2. Dart 侧接入 `liveActivity/track`（满足候选会话活跃且仍停留才换卡），闭合 `sessionId ↔ runRef` 冷启动点击跳转。 | 欧美、新加坡等全球 GMS 用户即使手动划掉后台或进程被系统回收，仍能实时收到灵动岛/任务卡更新并点击秒回原会话。 |
+| **第 1 批 ✅** | 纯 Android 客户端 | 1. 运行期前台服务 `LiveTaskService`（`specialUse` + 受限 `PARTIAL_WAKE_LOCK`），非终态复用 `LiveActivity.ID (3083)` 通知做 `startForeground`，终态 `STOP_FOREGROUND_DETACH` 释放锁但保留 1 小时结果卡；<br>2. 本机引擎终止（`localEngineDeadProvider` → `endedUnknown`）与进程重启后 `DshService` 启动清陈旧"运行中"卡；<br>3. 多厂商通知提升开关（`ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`）与后台省电放行引导联动（已接入通知设置页）。 | 不改服务端，直接解决国内外所有安卓机型在返回桌面、切换 App、锁屏期间断连与灵动岛不刷新的问题；任务运行期回 App 零重连。 |
+| **第 2 批（剩 snapshotFirst）** | Android 客户端 + 共享包 `dsh_client` / `dsh_remote` | 1. ✅ 已配对 Host 按 ID 单机恢复拨号（`describeHost` 绕过 `_hosts` 空表全量 `listHosts`；自动重连上次活跃主机沿用既有 `activeHostProvider` 恢复链）；<br>2. ✅ 共享包按 session 合并探活 + `2s` kick 预算 + 在飞周期探活预算去重（严预算不被 10s 顶掉）；已配对 Host 恢复重拨串行快切（蜂窝 0s 直走 Relay；Wi-Fi `2s` 直连探针 + `2s` 凭据超时 + 跳过 TURN + `WebRtcTransport` `honorServerTimeout: false` 拦截服务端 15s 抬升，单测显式设 `webrtcFallbackTimeoutMs = 15000`）；<br>3. ⬜ 最近活跃会话按 `account + host + sessionId` 隔离的本地脱敏消息快照缓存 ✅（冷启动 0ms 首屏，`chat_snapshot_cache.dart`）；`snapshotFirst` 网络快照先行 ⬜ 未做。 | 电梯断网、异地 Wi-Fi、切 5G、长时间离开或进程被杀冷启动回 App 时，首屏 0ms 秒开历史消息，~0~2 秒内连上即显最新进展并恢复交互。 |
+| **第 3 批 ⬜** | 电脑端 Host 插件 + `agent.xcodex.vip` Server | 1. Host 新增统一 `liveActivity/track`（兼容旧 `managedAgent/trackLiveActivity`），将原生 DSH、Claude Code、Codex 统一纳入 `runRef` + 单调 `revision` 7 态采集、设备订阅授权与断网补报；<br>2. Server 实现按账号/设备的 FCM/APNs 凭证管理、逐设备跃迁去重判断，以及 FCM HTTP v1 Data Message 投递。 | 打通四端统一的离线状态上报与全球推送后端底座。 |
+| **第 4 批 ⬜** | 纯 Android 客户端 | 1. 接入 `firebase-messaging`，实现 `FcmPushService`（无 GMS 设备自动静默跳过），在 App 进程未启动时于纯 Kotlin 层校验账号/版本、持久化已处理事件并调用 `LiveActivity.kt` 刷新卡片及单次提醒；<br>2. Dart 侧接入 `liveActivity/track`（满足候选会话活跃且仍停留才换卡），闭合 `sessionId ↔ runRef` 冷启动点击跳转。 | 欧美、新加坡等全球 GMS 用户即使手动划掉后台或进程被系统回收，仍能实时收到灵动岛/任务卡更新并点击秒回原会话。 |

@@ -12,6 +12,7 @@ import '../phone/phone_widgets.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import 'background_guide_page.dart';
 import 'settings_widgets.dart';
 
 /// Re-reads what the system allows whenever the app comes back (the person may
@@ -188,6 +189,12 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
     if (!opened) _settingsFailed();
   }
 
+  /// Opens the domestic-ROM battery / background / autostart guide: without it,
+  /// lock screen and app-switch freeze the live connection, so the island can't
+  /// update.
+  void _pushBackgroundGuide() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackgroundGuidePage()));
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -277,6 +284,14 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
                 value: prefs.live && liveSupported,
                 onChanged: on && liveSupported ? (v) => unawaited(notifier.setLive(v)) : null,
               ),
+              // On-device engines and domestic ROMs freeze cached processes: the guide opens the battery /
+              // background / autostart switch page directly.
+              if (!ohos)
+                SettingsTile(
+                  spot: SettingsIndex.entry(SettingsPageId.background),
+                  subtitle: l10n.phoneBackgroundGuideSubtitle,
+                  onTap: () => _pushBackgroundGuide(),
+                ),
             ],
           ),
         SettingsSection(
