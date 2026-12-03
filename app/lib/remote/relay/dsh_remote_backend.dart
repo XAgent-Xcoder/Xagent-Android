@@ -210,7 +210,10 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
       carrier.reconnect();
       return false;
     }
-    return carrier.probe();
+    // A kick probe (spec §6.2: cut the wait short) gets a tight budget — it is
+    // a wakeup check, not a periodic health monitor. A dead tunnel must time
+    // out fast so the relay reconnects; a live one answers in milliseconds.
+    return carrier.probe(timeout: const Duration(seconds: 2));
   }
 
   @override
