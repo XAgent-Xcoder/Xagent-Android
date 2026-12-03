@@ -12,6 +12,8 @@ import '../notify/task_card.dart';
 import '../pets/pet_signals.dart';
 import '../pets/pet_state.dart';
 import 'android_features.dart';
+import 'connection_state.dart';
+import 'hosts_state.dart' show HostRef;
 import 'notify_state.dart';
 
 export '../notify/live_activity.dart';
@@ -91,6 +93,12 @@ final taskOutcomesProvider = NotifierProvider<TaskOutcomesController, Map<String
   TaskOutcomesController.new,
 );
 
+/// The on-device engine has loaded and no local connection is up: it stopped
+/// or died mid-round. While it loads (the engine is starting) this is false —
+/// nothing is known yet, so no round is reported dead.
+final localEngineDeadProvider = Provider<bool>((ref) =>
+    ref.watch(localConnectionProvider).maybeWhen(data: (c) => c == null, orElse: () => false));
+
 /// The 7-state card for the tracked (sticky) session. Reduces [TaskCardOwner]
 /// over the pet's own signals; the target only moves when the phone opens
 /// another running session (spec §1) — a late event never steals the card.
@@ -104,7 +112,18 @@ class TaskCardOwnerController extends Notifier<TaskCardOwner> {
   TaskCardOwner build() {
     ref.watch(petSignalsProvider);
     ref.watch(taskOutcomesProvider);
+    ref.watch(localEngineDeadProvider);
     final signals = ref.read(petSignalsProvider);
+    // `endedUnknown` applies only to a local session: the on-device engine is
+    // dead, and the tracked (sticky) target is on the local host. A sticky
+    // remote card is unaffected by the local engine's death — the remote host
+    // still owns that round. The focus's host is the target unless a sticky
+    // card already owns it (focus non-running keeps the owner).
+    final engineDead = ref.read(localEngineDeadProvider);
+    final targetHost = _owner.card != null
+        ? HostRef.decode(_owner.card!.host)
+        : signals.focus?.host;
+    final endedUnknown = engineDead && targetHost?.isLocal == true;
     _owner = reduceTaskCard(
       owner: _owner,
       runs: signals.runs,
@@ -121,6 +140,7 @@ class TaskCardOwnerController extends Notifier<TaskCardOwner> {
         TaskState.ended => appL10n.taskEnded,
       },
       publicText: appL10n.taskPublic,
+      endedUnknown: endedUnknown,
     );
     return _owner;
   }

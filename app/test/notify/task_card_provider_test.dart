@@ -14,7 +14,8 @@ import 'package:dsh_app/notify/task_card.dart' show TaskCard, TaskState;
 import 'package:dsh_app/pets/pet_mood.dart' show PetActivity, PetFocus, PetPending, PetRun, PetSignals;
 import 'package:dsh_app/pets/pet_signals.dart' show petSignalsProvider;
 import 'package:dsh_app/state/hosts_state.dart' show HostRef;
-import 'package:dsh_app/state/live_activity_state.dart' show TaskOutcomesController, taskCardOwnerProvider, taskOutcomesProvider;
+import 'package:dsh_app/state/live_activity_state.dart'
+    show TaskOutcomesController, localEngineDeadProvider, taskCardOwnerProvider, taskOutcomesProvider;
 import 'package:dsh_client/dsh_client.dart' show TurnEndReason;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,9 +35,13 @@ class _Signals extends Notifier<PetSignals> {
 }
 final _signalsProvider = NotifierProvider<_Signals, PetSignals>(_Signals.new);
 
-ProviderContainer _container() {
+ProviderContainer _container({bool localEngineDead = false}) {
   final c = ProviderContainer(overrides: [
     petSignalsProvider.overrideWith((ref) => ref.watch(_signalsProvider)),
+    // The engine is alive in the default bed: the real provider watches the
+    // whole runtime bridge, which dies in a bare test container. The dead-engine
+    // tests override it to true.
+    localEngineDeadProvider.overrideWithValue(localEngineDead),
   ]);
   addTearDown(c.dispose);
   return c;
@@ -106,5 +111,69 @@ void main() {
     expect(m['taskCard'], isNotNull);
     expect((m['taskCard'] as Map)['state'], 'running');
     expect((m['taskCard'] as Map)['sessionId'], 's1');
+  });
+
+  test('a dead local engine converges the tracked local round to ended, not stuck running', () {
+    // The engine stops while a local round was running (spec §5 case 8). No run
+    // remains, no outcome was recorded (the engine died, no turn-end event), no
+    // pending request. The sticky target must not keep an old running card
+    // forever — it converges to `ended` via `endedUnknown`, never a fake done.
+    final c = _container(localEngineDead: true);
+
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(runs: [_run('s1')], focus: _focus('s1'), lastInteraction: _t),
+    );
+    expect(c.read(taskCardOwnerProvider).card?.state, TaskState.running);
+
+    // Engine stops: the local run is gone, the chat page drops to idle.
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(focus: _focus('s1', activity: PetActivity.none), lastInteraction: _t),
+    );
+    final owner = c.read(taskCardOwnerProvider);
+    expect(owner.card?.sessionId, 's1');
+    expect(owner.card?.state, TaskState.ended, reason: 'a dead local engine yields ended, not a stuck running card');
+    expect(owner.card?.since, isNull, reason: 'a terminal card carries no timer');
+  });
+
+  test('a dead local engine does not converge a tracked remote round', () {
+    // The same dead local connection, but the sticky target is a remote host:
+    // the remote round is unaffected by the on-device engine dying. The run
+    // is still on the remote host's list, so the card keeps counting.
+    final c = _container(localEngineDead: true);
+    const remote = HostRef.ssh('lab');
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(
+        runs: [PetRun(remote, 's1', since: _t)],
+        focus: PetFocus(host: remote, sessionId: 's1', title: 'T', activity: PetActivity.working),
+        lastInteraction: _t,
+      ),
+    );
+    final owner = c.read(taskCardOwnerProvider);
+    expect(owner.card?.sessionId, 's1');
+    expect(owner.card?.state, TaskState.running, reason: 'a remote round is unaffected by the local engine dying');
+  });
+
+  test('a dead local engine does not mint an ended card for a session that never ran', () {
+    // The inverse boundary of the dead-engine rule: `endedUnknown` only
+    // converges a round the card already tracks. A page that sits on a local
+    // session which never started a round (no run, no outcome, no request) must
+    // not be turned into a "已结束" card by the engine being dead.
+    final c = _container(localEngineDead: true);
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(focus: _focus('s1', activity: PetActivity.none), lastInteraction: _t),
+    );
+    expect(c.read(taskCardOwnerProvider).card, isNull);
+  });
+
+  test('a live local engine does not mark a tracked local round ended', () {
+    // The inverse: the engine is up, but the tracked local session lost its run
+    // with no outcome and no pending request. That is a signal gap the engine
+    // will fill (the host reports the status), not a confirmed death: no card
+    // is minted from `endedUnknown`, and no sticky card is repainted.
+    final c = _container();
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(focus: _focus('s1', activity: PetActivity.none), lastInteraction: _t),
+    );
+    expect(c.read(taskCardOwnerProvider).card, isNull);
   });
 }

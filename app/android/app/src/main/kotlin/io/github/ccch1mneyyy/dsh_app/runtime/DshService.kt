@@ -96,6 +96,10 @@ class DshService : Service() {
                 acquireWakeLock()
                 registerNetworkCallback(controller)
                 logBackgroundPolicy(controller)
+                // The process is coming back: whatever the previous one left in the task card is
+                // stale until Dart's bridge re-attaches and pushes the real state. Clear it now
+                // (spec §2 case 8) rather than letting an old "工作中" ride on top of a dead engine.
+                io.github.ccch1mneyyy.dsh_app.notify.LiveActivity.refresh(this)
                 controller.startProcess()
             }
         }
