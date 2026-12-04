@@ -197,6 +197,22 @@ void main() {
       expect(_resolve(_tablet1280, keyboard: 380).script, contains('--dsh-app-frame-bottom:0.0px'));
     });
 
+    test('other sites keep scrolling: the app pads the body, never pins #root', () {
+      // A Vite SPA (the xcodex sign-in page) also has a #root div. Sniffing for
+      // it and pinning it would lock the whole page in place, so the decision
+      // lives in [dshWeb], not the DOM.
+      final other = _resolve(_phonePortrait, dshWeb: false);
+      expect(other.script, isNot(contains('#root{position:fixed')));
+      expect(other.script, isNot(contains('overflow:hidden')));
+      expect(other.script, contains("body{padding-top"));
+    });
+
+    test('DSH Web pins #root and locks the document scroll', () {
+      final dsh = _resolve(_phonePortrait);
+      expect(dsh.script, contains('#root{position:fixed'));
+      expect(dsh.script, contains('overflow:hidden'));
+    });
+
     test('typing on its side: the header row steps aside for the composer', () {
       // About 120 of page left above the keyboard (the emulator in landscape).
       final typing = _resolve(_phoneLandscape, keyboard: 262);

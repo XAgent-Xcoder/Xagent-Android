@@ -36,7 +36,6 @@ import '../common/smooth_size.dart';
 import '../common/read_list_status.dart';
 import '../common/status_dot.dart';
 import '../onboarding/local_install.dart';
-import '../modes/mode_switch.dart';
 import '../remote/host_status.dart';
 import '../remote/host_switcher.dart' show showHostSheet;
 import '../remote/network_details_sheet.dart' show showRemoteNetworkDetails;
@@ -45,7 +44,6 @@ import '../safe_mode/safe_mode_banner.dart';
 import '../share/share_entry.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
-import '../web/mode_home.dart';
 import '../workspace/text_prompt.dart';
 import '../workspace/workspace_switcher.dart';
 import '../workspace/workspaces_page.dart';
@@ -161,24 +159,20 @@ class SessionsDrawer extends ConsumerWidget {
                 child: LayoutBuilder(
                   builder: (context, box) => Row(
                     children: [
-                      // On a narrow drawer with large text the lockup gives
-                      // way a little rather than the keys.
+                      // The lockup gives way a little rather than the 新对话
+                      // button. (The 模式 / 网页模式 keys beside it are hidden
+                      // for now.)
                       const Expanded(
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: FittedBox(fit: BoxFit.scaleDown, child: BrandLockup(height: 19)),
                         ),
                       ),
-                      // 模式 and 网页模式, quietly: the one solid element stays 新对话.
-                      const ModeKey(),
-                      const SizedBox(width: 8),
-                      const WebModeKey(tier: GlassTier.pill),
-                      const SizedBox(width: 8),
                       // When even the lockup's room is not enough, 新对话
                       // keeps its glyph and lets its words go.
                       NewChatButton(
                         onTap: () => showNewAgentSession(context, ref, newChat, onClose),
-                        compact: NewChatButton.widthOf(context) > box.maxWidth - (36 + 8 + 36 + 8),
+                        compact: NewChatButton.widthOf(context) > box.maxWidth,
                       ),
                     ],
                   ),

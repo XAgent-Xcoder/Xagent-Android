@@ -226,7 +226,13 @@ class WebPageInsets {
     this.frameBottom = 0,
     this.keyboard = 0,
     this.compact = false,
+    this.pinRoot = false,
   });
+
+  /// Pin the page's #root inside the safe area (DSH Web); false lets the body
+  /// scroll, for any other site — a Vite SPA also has a #root, so the DOM alone
+  /// cannot tell the two apart.
+  final bool pinRoot;
 
   /// The insets for a page in a window of [size] with system [padding] and a
   /// [keyboard] that tall. DSH Web keeps its size and lifts its root and
@@ -268,6 +274,7 @@ class WebPageInsets {
           bottom: gesture,
           leadHeight: top + b,
           keyboard: keyboard,
+          pinRoot: true,
         );
       }
       // An opaque header row of its own: it starts right under the bar, with
@@ -281,6 +288,7 @@ class WebPageInsets {
         layerTop: topChrome,
         bottom: gesture,
         keyboard: keyboard,
+        pinRoot: true,
       );
     }
     // A phone on its side stays a phone however wide it is (windows under 480
@@ -302,6 +310,7 @@ class WebPageInsets {
           bottom: gesture,
           keyboard: keyboard,
           compact: true,
+          pinRoot: true,
         );
       }
       return WebPageInsets(
@@ -315,6 +324,7 @@ class WebPageInsets {
         lead: WebChromeMetrics.edge + b * 2 + 8 + 8,
         leadHeight: top + b,
         keyboard: keyboard,
+        pinRoot: true,
       );
     }
     // The page runs under the status and gesture bars; its frame pads its
@@ -330,6 +340,7 @@ class WebPageInsets {
       band: WebChromeMetrics.band,
       frameBottom: typing ? 0 : gesture,
       keyboard: keyboard,
+      pinRoot: true,
     );
   }
 
@@ -466,15 +477,18 @@ class WebPageInsets {
       '  }',
       "  var root = document.getElementById('root');",
       "  var vars = ':root{$vars}';",
-      "  sheet('dsh-app-insets', root",
-      // Pinned inside the safe area, and the document itself never scrolls:
-      // DSH gives #root `min-height: 100vh`, so any offset made the page
-      // taller than the screen and an overscroll dragged the whole page
-      // (composer included) up.
-      "    ? vars + '#root{position:fixed!important;top:${px(rootTop)}!important;bottom:${px(rootBottom)}!important;"
-          "left:${px(left)}!important;right:${px(right)}!important;height:auto!important;min-height:0!important;margin:0!important}"
-          "html,body{overflow:hidden!important;overscroll-behavior:none!important}'",
-      "    : vars + 'body{padding-top:${px(rootTop)}!important;padding-bottom:${px(rootBottom)}!important;box-sizing:border-box}');",
+      // Pinned or padded decided in Dart, not by the DOM: a Vite SPA also
+      // has a #root, so sniffing for it would lock the whole page's scroll.
+      if (pinRoot)
+        // DSH Web: #root fixed inside the safe area, the document itself
+        // never scrolls — DSH gives #root `min-height: 100vh`, so any offset
+        // made the page taller than the screen and an overscroll dragged the
+        // whole page (composer included) up.
+        "  sheet('dsh-app-insets', vars + '#root{position:fixed!important;top:${px(rootTop)}!important;bottom:${px(rootBottom)}!important;"
+            "left:${px(left)}!important;right:${px(right)}!important;height:auto!important;min-height:0!important;margin:0!important}"
+            "html,body{overflow:hidden!important;overscroll-behavior:none!important}');"
+      else
+        "  sheet('dsh-app-insets', vars + 'body{padding-top:${px(rootTop)}!important;padding-bottom:${px(rootBottom)}!important;box-sizing:border-box}');",
       "  sheet('dsh-app-keyboard', root ? ${jsonEncode(typing)} : '');",
       // The seat is the app's own: only with the official layout chosen.
       "  sheet('dsh-app-seat', root ? ${jsonEncode(seat)} : '');",
@@ -511,7 +525,8 @@ class WebPageInsets {
       other.band == band &&
       other.frameBottom == frameBottom &&
       other.keyboard == keyboard &&
-      other.compact == compact;
+      other.compact == compact &&
+      other.pinRoot == pinRoot;
 
   @override
   int get hashCode => Object.hash(
@@ -529,6 +544,7 @@ class WebPageInsets {
     frameBottom,
     keyboard,
     compact,
+    pinRoot,
   );
 }
 
