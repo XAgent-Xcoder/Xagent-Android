@@ -223,10 +223,13 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
       carrier.reconnect();
       return false;
     }
-    // A kick probe (spec §6.2: cut the wait short) gets a tight budget — it is
-    // a wakeup check, not a periodic health monitor. A dead tunnel must time
-    // out fast so the relay reconnects; a live one answers in milliseconds.
-    final alive = await carrier.probe(timeout: const Duration(milliseconds: 700));
+    // A kick probe (spec §6.2: cut the wait short) gets a budget sized to the
+    // tunnel's path. A live relay/P2P/TURN tunnel answers its first foreground
+    // probe only after the phone wakes its network stack and the Host replies
+    // — often 0.7–2 s — so it must not be torn down for answering a little
+    // slowly. A LAN tunnel is a loopback RTT: a live one answers in
+    // milliseconds, a dead one must die fast, so it keeps the tight budget.
+    final alive = await carrier.probe(timeout: probeBudget(pathOf(client)));
     if (!alive) {
       // The probe just closed the dead session. Its auto-retry would back off
       // 250–500 ms before redialing; a foreground kick must not wait for that.
@@ -281,6 +284,12 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
   }
 
   static String _ms(Duration? d) => d == null ? '-' : '${d.inMilliseconds}ms';
+
+  /// Kick-probe deadline for a tunnel's [path]: tight on LAN (loopback, so a
+  /// dead tunnel dies in 700 ms), generous on the public paths (a healthy
+  /// relay/P2P/TURN tunnel needs time to wake its network stack).
+  static Duration probeBudget(RelayPath? path) =>
+      path == RelayPath.lan ? const Duration(milliseconds: 700) : const Duration(seconds: 2);
 
   static void _logNetwork(RemoteNetworkStatus value) {
     debugPrint(

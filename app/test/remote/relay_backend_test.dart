@@ -107,6 +107,19 @@ void main() {
       expect(backend.approves('mac', null), isFalse);
       expect(backend.serverLabel, 'agent.xcodex.vip');
     });
+
+    test('kick probe budget: LAN is tight, a public path waits out the resume', () {
+      // A live relay tunnel answers its first foreground probe after the phone
+      // wakes its network stack — often between 0.7 s and 2 s. A tight budget
+      // tears down a healthy tunnel there. Only a LAN tunnel, a loopback RTT,
+      // deserves the fast verdict; a dead LAN tunnel must also die fast.
+      expect(DshRemoteRelayBackend.probeBudget(RelayPath.lan), const Duration(milliseconds: 700));
+      for (final path in [RelayPath.p2p, RelayPath.turn, RelayPath.relay]) {
+        expect(DshRemoteRelayBackend.probeBudget(path), const Duration(seconds: 2), reason: path.name);
+      }
+      // The path is unknown (pre-handshake) — stay generous.
+      expect(DshRemoteRelayBackend.probeBudget(null), const Duration(seconds: 2));
+    });
   });
 
   group('RelayHostLink', () {
