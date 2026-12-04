@@ -536,6 +536,7 @@ class RelayAccountState {
     this.hosts = const [],
     this.providers = const [],
     this.loggingIn = false,
+    this.inAppLogin = false,
     this.loginUrl,
     this.refreshing = false,
     this.hostsFailed = false,
@@ -553,6 +554,11 @@ class RelayAccountState {
 
   /// A browser login is waiting for the account to authorize this device.
   final bool loggingIn;
+
+  /// This sign-in's page is shown inside the app (the xcodex device login)
+  /// rather than handed to a browser. Third-party OAuth still opens a browser
+  /// (the providers refuse a WebView).
+  final bool inAppLogin;
   final Uri? loginUrl;
   final bool refreshing;
 
@@ -575,6 +581,7 @@ class RelayAccountState {
     List<RelayHost>? hosts,
     List<RelayAuthProvider>? providers,
     bool? loggingIn,
+    bool? inAppLogin,
     Uri? Function()? loginUrl,
     bool? refreshing,
     bool? hostsFailed,
@@ -586,6 +593,7 @@ class RelayAccountState {
     hosts: hosts ?? this.hosts,
     providers: providers ?? this.providers,
     loggingIn: loggingIn ?? this.loggingIn,
+    inAppLogin: inAppLogin ?? this.inAppLogin,
     loginUrl: loginUrl != null ? loginUrl() : this.loginUrl,
     refreshing: refreshing ?? this.refreshing,
     hostsFailed: hostsFailed ?? this.hostsFailed,
@@ -635,7 +643,7 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
 
   Future<void> _signedOut(int epoch, RelayBackend backend) async {
     state = AsyncData(
-      _now.copyWith(user: () => null, hosts: const [], loggingIn: false, loginUrl: () => null, refreshing: false),
+      _now.copyWith(user: () => null, hosts: const [], loggingIn: false, inAppLogin: false, loginUrl: () => null, refreshing: false),
     );
     final providers = await _loginProviders(backend);
     if (_isCurrent(epoch, backend)) state = AsyncData(_now.copyWith(providers: providers));
@@ -658,14 +666,14 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
   /// The xcodex account's browser device sign-in: opens the Server's login
   /// page, waits for the account to authorize this device, and stores the
   /// device credentials the exchange returns.
-  Future<void> startDeviceLogin() => _startLogin(_backend.startDeviceLogin);
+  Future<void> startDeviceLogin() => _startLogin(_backend.startDeviceLogin, inApp: true);
 
-  Future<void> _startLogin(Future<RelayLoginSession> Function() openSession) async {
+  Future<void> _startLogin(Future<RelayLoginSession> Function() openSession, {bool inApp = false}) async {
     if (_now.loggingIn) return;
     final backend = _backend;
     final epoch = ++_epoch;
     ref.read(readListCredentialEpochProvider.notifier).advance();
-    state = AsyncData(_now.copyWith(loggingIn: true, error: () => null));
+    state = AsyncData(_now.copyWith(loggingIn: true, inAppLogin: inApp, error: () => null));
     try {
       final session = await openSession();
       // Cancellation may finish this future before the browser returns, or
@@ -676,11 +684,15 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
         return;
       }
       _login = session;
-      state = AsyncData(_now.copyWith(loginUrl: () => session.loginUrl));
-      final opened = await ref.read(urlOpenerProvider)(session.loginUrl);
-      if (!_isCurrent(epoch, backend)) return;
-      if (!opened) {
-        state = AsyncData(_now.copyWith(error: () => appL10n.stateHostBrowserFailed));
+      state = AsyncData(_now.copyWith(inAppLogin: inApp, loginUrl: () => session.loginUrl));
+      // Third-party OAuth opens a browser; the xcodex device login is shown
+      // in-app, so it skips the opener here.
+      if (!inApp) {
+        final opened = await ref.read(urlOpenerProvider)(session.loginUrl);
+        if (!_isCurrent(epoch, backend)) return;
+        if (!opened) {
+          state = AsyncData(_now.copyWith(error: () => appL10n.stateHostBrowserFailed));
+        }
       }
       final user = await session.completed;
       if (!_isCurrent(epoch, backend)) return;
@@ -691,13 +703,14 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
       });
       if (!_isCurrent(epoch, backend)) return;
       state = AsyncData(
-        _now.copyWith(user: () => user, hosts: hosts, hostsFailed: failed, loggingIn: false, loginUrl: () => null),
+        _now.copyWith(user: () => user, hosts: hosts, hostsFailed: failed, loggingIn: false, inAppLogin: false, loginUrl: () => null),
       );
     } catch (e) {
       if (!_isCurrent(epoch, backend)) return;
       state = AsyncData(
         _now.copyWith(
           loggingIn: false,
+          inAppLogin: false,
           loginUrl: () => null,
           error: () => e is HostLinkError ? e.message : appL10n.stateSignInFailed,
         ),
@@ -709,7 +722,7 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
 
   void cancelLogin() {
     _cancelPendingLogin();
-    state = AsyncData(_now.copyWith(loggingIn: false, loginUrl: () => null));
+    state = AsyncData(_now.copyWith(loggingIn: false, inAppLogin: false, loginUrl: () => null));
   }
 
   Future<void> logout() async {

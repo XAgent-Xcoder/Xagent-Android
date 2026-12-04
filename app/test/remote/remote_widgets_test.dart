@@ -14,12 +14,16 @@ import 'package:dsh_app/ui/remote/host_switcher.dart';
 import 'package:dsh_app/ui/remote/remote_screen.dart';
 import 'package:dsh_app/ui/remote/ssh_host_form.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
+import 'package:dsh_app/ui/web/web_view_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// ignore_for_file: depend_on_referenced_packages
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
+import '../plugins/islands/support/fakes.dart' show FakeWebViewPlatform;
 import '../shell/golden_harness.dart';
 import 'support/fake_relay.dart';
 import 'support/fake_ssh.dart';
@@ -31,9 +35,12 @@ void main() {
   late FakeSshServer server;
   late FakeRelayBackend relay;
   HostLinkStatus linkStatus = HostLinkStatus.idle;
+  late FakeWebViewPlatform web;
+  late List<Uri> browserOpened;
 
   setUp(() {
     linkStatus = HostLinkStatus.idle;
+    browserOpened = [];
     secrets = MemorySecretStore();
     server = FakeSshServer();
     relay = FakeRelayBackend(
@@ -49,6 +56,8 @@ void main() {
         ),
       ],
     );
+    web = FakeWebViewPlatform();
+    WebViewPlatform.instance = web;
     SharedPreferences.setMockInitialValues({
       HostsController.prefsKey: jsonEncode([sampleSsh.toJson(), _unpinned.toJson()]),
     });
@@ -61,7 +70,10 @@ void main() {
     sshTransportFactoryProvider.overrideWithValue(server.connect),
     // Keep links idle: these tests are about the UI, not connecting.
     hostLinkStatusProvider.overrideWith((ref, host) => Stream.value(linkStatus)),
-    urlOpenerProvider.overrideWithValue((_) async => true),
+    urlOpenerProvider.overrideWithValue((url) async {
+      browserOpened.add(url);
+      return true;
+    }),
     localRuntimeProvider.overrideWith(() => FakeRuntime(const LocalRuntimeState(loaded: true, status: runningStatus))),
   ];
 
@@ -109,6 +121,44 @@ void main() {
     relay.pendingDeviceLogin!.complete(sampleRelayUser);
     await frames(tester, 4);
     expect(relay.user, sampleRelayUser);
+  });
+
+  testWidgets('device login opens the sign-in page inside the app, not in the browser', (tester) async {
+    relay.user = null;
+    await pump(tester, const RemoteScreen());
+    await frames(tester, 3);
+    await tester.tap(find.text('使用 xcodex 账号登录'));
+    await frames(tester, 4);
+    expect(relay.deviceLogins, 1);
+    expect(browserOpened, isEmpty, reason: 'the in-app page replaces the Custom Tab');
+    expect(find.byType(WebViewPage), findsOneWidget);
+    expect(web.controllers.single.loads, [Uri.parse('https://agent.xcodex.vip/app/login#device_login=x')]);
+  });
+
+  testWidgets('completing sign-in in the in-app page returns to the signed-in card', (tester) async {
+    relay.user = null;
+    final c = await pump(tester, const RemoteScreen());
+    await frames(tester, 3);
+    await tester.tap(find.text('使用 xcodex 账号登录'));
+    await frames(tester, 4);
+    relay.pendingDeviceLogin!.complete(sampleRelayUser);
+    await frames(tester, 6);
+    expect(c.read(relayAccountProvider).value!.signedIn, isTrue);
+    expect(find.byType(WebViewPage), findsNothing, reason: 'the finished page is popped');
+  });
+
+  testWidgets('leaving the in-app sign-in page cancels the login', (tester) async {
+    relay.user = null;
+    final c = await pump(tester, const RemoteScreen());
+    await frames(tester, 3);
+    await tester.tap(find.text('使用 xcodex 账号登录'));
+    await frames(tester, 4);
+    expect(find.byType(WebViewPage), findsOneWidget);
+    Navigator.of(tester.element(find.byType(WebViewPage))).pop();
+    await frames(tester, 4);
+    expect(c.read(relayAccountProvider).value!.loggingIn, isFalse);
+    expect(c.read(relayAccountProvider).value!.loginUrl, isNull);
+    expect(relay.user, isNull, reason: 'cancellation must not complete a sign-in');
   });
 
   testWidgets('host-list failure shows retry rather than the empty account copy', (tester) async {

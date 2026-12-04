@@ -36,8 +36,45 @@ import 'ssh_host_form.dart';
 /// dsh-app starts `dsh web` over SSH and tunnels to it). Picking a host makes
 /// it the active one; the chat and the session list follow. The old Remote
 /// Web console stays as a small fallback at the bottom.
-class RemoteScreen extends ConsumerWidget {
+class RemoteScreen extends ConsumerStatefulWidget {
   const RemoteScreen({super.key});
+
+  @override
+  ConsumerState<RemoteScreen> createState() => _RemoteScreenState();
+}
+
+class _RemoteScreenState extends ConsumerState<RemoteScreen> {
+  bool _signInWebOpen = false;
+
+  void _openSignInWeb(Uri url) {
+    final l10n = context.l10n;
+    _signInWebOpen = true;
+    unawaited(
+      Navigator.of(context, rootNavigator: true)
+          .push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => WebViewPage(
+                url: url,
+                title: l10n.remoteXcodexSignInTitle,
+                subtitle: l10n.remoteBrowserSignInPending,
+                leading: (_) => GlassIconButton(
+                  icon: AppIcons.close,
+                  tooltip: l10n.commonCancel,
+                  grouped: false,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+            ),
+          )
+          .then((_) {
+            // The page closed on its own (back, the ✕) before the login settled:
+            // cancel it so the pending device session is released.
+            if (!_signInWebOpen) return;
+            _signInWebOpen = false;
+            ref.read(relayAccountProvider.notifier).cancelLogin();
+          }),
+    );
+  }
 
   void _openConsole(BuildContext context) {
     final l10n = context.l10n;
@@ -85,11 +122,27 @@ class RemoteScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final ssh = ref.watch(hostsProvider.select((s) => s.ssh));
     final active = ref.watch(activeHostProvider);
     final signedIn = ref.watch(relayAccountProvider.select((a) => a.value?.signedIn ?? false));
+    // The in-app xcodex sign-in publishes its page URL while logging in; push
+    // the WebView over this page, and close it when the login settles (done,
+    // failed, or the user bailed on the page).
+    ref.listen<AsyncValue<RelayAccountState>>(
+      relayAccountProvider,
+      (prev, next) {
+        final value = next.value;
+        final url = value != null && value.inAppLogin ? value.loginUrl : null;
+        if (url != null && !_signInWebOpen && mounted) {
+          _openSignInWeb(url);
+        } else if (url == null && _signInWebOpen) {
+          _signInWebOpen = false;
+          Navigator.of(context, rootNavigator: true).maybePop();
+        }
+      },
+    );
     void push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     return AppPage.list(
       title: l10n.commonRemoteHost,
