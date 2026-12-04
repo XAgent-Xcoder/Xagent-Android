@@ -149,6 +149,10 @@ class RemoteNetworkStatus {
     this.localIpVersion,
     this.remoteIpVersion,
     this.iceProtocol,
+    this.wsDuration,
+    this.rtcDuration,
+    this.noiseDuration,
+    this.describeDuration,
   });
   final RelayPath? path;
   final Duration? connectDuration;
@@ -156,6 +160,15 @@ class RemoteNetworkStatus {
   final NetworkIpVersion? localIpVersion;
   final NetworkIpVersion? remoteIpVersion;
   final NetworkIceProtocol? iceProtocol;
+
+  /// Sub-stages of [connectDuration] (spec §6.2 改动 3b): the control
+  /// WebSocket to the relay, the WebRTC negotiation, the Noise handshake and
+  /// the first `harness.transport.describe` RPC. Lets a phone's log point
+  /// directly at whichever stage is slow.
+  final Duration? wsDuration;
+  final Duration? rtcDuration;
+  final Duration? noiseDuration;
+  final Duration? describeDuration;
 
   /// A fixed code, never an arbitrary transport exception or candidate address.
   final String? fallbackReason;

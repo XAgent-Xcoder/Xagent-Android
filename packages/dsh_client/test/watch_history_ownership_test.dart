@@ -131,7 +131,11 @@ class _Harness {
     subscription = client
         .watch(
           'session',
-          options: WatchOptions(includeConnectionEvents: connectionEvents, includeSyncEvents: syncEvents),
+          options: WatchOptions(
+            includeConnectionEvents: connectionEvents,
+            includeSyncEvents: syncEvents,
+            snapshotFirst: false,
+          ),
         )
         .listen(seen.add, onError: errors.add, onDone: () => done = true);
     clock.flushMicrotasks();

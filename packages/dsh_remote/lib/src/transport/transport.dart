@@ -59,6 +59,10 @@ class RemoteNetworkDiagnostics {
     this.roundTripTime,
     this.fallbackReason,
     this.peerNetwork,
+    this.wsDuration,
+    this.rtcDuration,
+    this.noiseDuration,
+    this.describeDuration,
   });
 
   final RemoteTransportMode? transportMode;
@@ -67,6 +71,16 @@ class RemoteNetworkDiagnostics {
   final RemoteNetworkFallbackReason? fallbackReason;
   final RemotePeerNetworkInfo? peerNetwork;
   final DateTime observedAt;
+
+  /// Sub-stages of [connectionDuration] (spec §6.2 改动 3b): the control
+  /// WebSocket to the relay server, the WebRTC direct negotiation, the Noise
+  /// handshake, and the first `harness.transport.describe` RPC. A phone
+  /// reading the setup log can now tell at a glance which stage is slow
+  /// instead of guessing from one aggregate number.
+  final Duration? wsDuration;
+  final Duration? rtcDuration;
+  final Duration? noiseDuration;
+  final Duration? describeDuration;
 }
 
 /// Identities bound into the Noise prologue.

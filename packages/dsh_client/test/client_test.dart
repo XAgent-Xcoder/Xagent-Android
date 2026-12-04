@@ -229,7 +229,7 @@ void main() {
       addTearDown(client.close);
       final events = <DshEvent>[];
       final errors = <Object>[];
-      final sub = client.watch(sessionId).listen(events.add, onError: errors.add);
+      final sub = client.watch(sessionId, options: const WatchOptions(snapshotFirst: false)).listen(events.add, onError: errors.add);
       addTearDown(sub.cancel);
       await _until(() => events.whereType<SessionSnapshotEvent>().length == 2);
       expect(errors, isEmpty);
@@ -251,7 +251,7 @@ void main() {
       addTearDown(client.close);
       final errors = <Object>[];
       final events = <DshEvent>[];
-      final sub = client.watch(sessionId).listen(events.add, onError: errors.add);
+      final sub = client.watch(sessionId, options: const WatchOptions(snapshotFirst: false)).listen(events.add, onError: errors.add);
       addTearDown(sub.cancel);
       await _until(() => client.pages == 1);
       await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -384,7 +384,7 @@ void main() {
       addTearDown(client.close);
       final events = <DshEvent>[];
       final resynced = Completer<void>();
-      final sub = client.watch(sessionId).listen((event) {
+      final sub = client.watch(sessionId, options: const WatchOptions(snapshotFirst: false)).listen((event) {
         events.add(event);
         if (event is SessionSnapshotEvent && event.isResync) resynced.complete();
       });
@@ -440,7 +440,7 @@ void main() {
       final client = await connect();
       addTearDown(client.close);
       final events = <DshEvent>[];
-      final sub = client.watch(sessionId).listen(events.add);
+      final sub = client.watch(sessionId, options: const WatchOptions(snapshotFirst: false)).listen(events.add);
       addTearDown(sub.cancel);
       await _until(() => events.whereType<SessionSnapshotEvent>().length == 2);
       expect(events.whereType<AssistantChunkEvent>(), isEmpty);

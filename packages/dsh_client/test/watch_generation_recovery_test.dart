@@ -117,7 +117,10 @@ void main() {
           var done = false;
           final sub = async.run(
             (_) => client
-                .watch(sessionId, options: WatchOptions(includeSyncEvents: snapshotGap, includeHostEvents: false))
+                .watch(
+                  sessionId,
+                  options: WatchOptions(includeSyncEvents: snapshotGap, includeHostEvents: false, snapshotFirst: false),
+                )
                 .listen(received.add, onError: failures.add, onDone: () => done = true),
           );
           try {

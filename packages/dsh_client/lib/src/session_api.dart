@@ -71,6 +71,7 @@ class WatchOptions {
     this.includeConnectionEvents = true,
     this.includeSyncEvents = false,
     this.hostRequestGrace = const Duration(seconds: 3),
+    this.snapshotFirst = true,
   });
 
   /// Request activation on a confirmed compatible Host. Passive readers keep
@@ -108,6 +109,14 @@ class WatchOptions {
   /// discontinuity. Emit local [SessionSyncEvent]s and reopen on log gaps;
   /// the default read-only stream retains its snapshot-first contract.
   final bool includeSyncEvents;
+
+  /// When a reconnect snapshot is non-contiguous with the local log, emit the
+  /// recent window immediately and repair the gap in the background
+  /// (spec §6.2: `snapshotFirst`). The fill's pages merge as they arrive; the
+  /// gap ledger keeps a failure for the next snapshot's retry. False keeps the
+  /// synchronous contract: the snapshot waits until the gap is filled and
+  /// re-validated before it is emitted.
+  final bool snapshotFirst;
 
   /// Reconcile requests not redelivered after a new Host ready generation.
   final Duration hostRequestGrace;
@@ -1032,6 +1041,13 @@ class _SessionWatch {
   int? _assistantRevision;
   int _failures = 0;
   int _resyncs = 0;
+  /// Gaps a snapshot-first pass has opened but not yet filled. Each entry is a
+  /// [from, before) range; the range is removed only when its background fill
+  /// succeeds, so a failure leaves it for the next snapshot's retry loop.
+  final Set<String> _pendingGaps = {};
+  /// Gaps whose fill is in flight; a second request for the same range is a
+  /// no-op so the retry loop never double-fills.
+  final Set<String> _inFlightGaps = {};
   final Random _random = Random();
   Completer<bool>? _wake;
   Timer? _reconcileTimer;
@@ -1282,16 +1298,28 @@ class _SessionWatch {
     if (_lastSeq >= 0 && snapshot.cursor > _lastSeq) {
       final firstSeq = events.isEmpty ? snapshot.cursor + 1 : events.first.seq;
       if (firstSeq > _lastSeq + 1) {
-        final filled = await _fill(from: _lastSeq + 1, before: firstSeq, through: snapshot.cursor);
-        _checkHistoryOwner(epoch);
-        if (options.includeSyncEvents) {
-          var expected = _lastSeq + 1;
-          for (final event in filled) {
-            if (event.seq != expected++) throw const _Resync('incomplete snapshot history repair');
+        if (options.snapshotFirst) {
+          // Snapshot-first: emit the recent window now; repair the gap in the
+          // background. _lastSeq advances to the cursor so a post-cursor live
+          // event is contiguous (no resync), and the fill's pages merge as a
+          // separate emission when they land. The gap is recorded in the
+          // ledger; _fillGap removes it only on success, so a failed fill
+          // leaves it for the retry loop below the next snapshot.
+          final from = _lastSeq + 1;
+          _pendingGaps.add(_gapKey(from, firstSeq));
+          _fillGap(from, firstSeq, snapshot.cursor, epoch);
+        } else {
+          final filled = await _fill(from: _lastSeq + 1, before: firstSeq, through: snapshot.cursor);
+          _checkHistoryOwner(epoch);
+          if (options.includeSyncEvents) {
+            var expected = _lastSeq + 1;
+            for (final event in filled) {
+              if (event.seq != expected++) throw const _Resync('incomplete snapshot history repair');
+            }
+            if (expected != firstSeq) throw const _Resync('incomplete snapshot history repair');
           }
-          if (expected != firstSeq) throw const _Resync('incomplete snapshot history repair');
+          events = [...filled, ...events];
         }
-        events = [...filled, ...events];
       }
     }
     if (_stopped || !epoch.isCurrent || !identical(_epochGeneration, client.mux.generation)) {
@@ -1300,6 +1328,39 @@ class _SessionWatch {
     _lastSeq = snapshot.cursor;
     _failures = 0;
     _emit(snapshot.withEvents(events, followEpoch: epoch));
+    // Re-issue every gap whose background fill has not yet succeeded. _fillGap
+    // removes a key only on success and skips one already in flight, so this
+    // retry loop never double-fills and never drops a gap a previous snapshot
+    // failed to repair.
+    if (options.snapshotFirst) {
+      for (final key in _pendingGaps.toList()) {
+        final parts = key.split('-');
+        _fillGap(int.parse(parts[0]), int.parse(parts[1]), snapshot.cursor, epoch);
+      }
+    }
+  }
+
+  String _gapKey(int from, int before) => '$from-$before';
+
+  /// Issues the background fill for [from, before), recording success in the
+  /// ledger and emitting the pages as they land. Skips if already in flight.
+  void _fillGap(int from, int before, int through, SessionFollowEpoch epoch) {
+    final key = _gapKey(from, before);
+    if (_inFlightGaps.contains(key)) return;
+    _inFlightGaps.add(key);
+    unawaited(
+      _fill(from: from, before: before, through: through).then((filled) {
+        _inFlightGaps.remove(key);
+        _pendingGaps.remove(key);
+        if (filled.isEmpty) return;
+        _checkHistoryOwner(epoch);
+        filled.forEach(_emit);
+      }, onError: (Object _) {
+        _inFlightGaps.remove(key);
+        // A live failure (or a retired epoch, where the next snapshot starts
+        // fresh) both leave the gap in _pendingGaps for the next snapshot.
+      }),
+    );
   }
 
   Future<void> _onFrame(Object? item) async {

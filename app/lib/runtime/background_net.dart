@@ -12,8 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
+import '../remote/link_status.dart';
 import '../state/chat_state.dart';
 import '../state/connection_state.dart';
+import '../state/hosts_state.dart';
 import '../state/notify_state.dart' show launchNoticeShownProvider;
 import '../state/sessions_state.dart';
 import 'runtime_bridge.dart';
@@ -96,6 +98,11 @@ class BackgroundNetController extends Notifier<BackgroundNetReason?> {
   bool _visible = true;
   final Set<String> _running = {};
   StreamSubscription<HostEvent>? _events;
+  HostLink? _observedLink;
+  StreamSubscription<HostLinkStatus>? _linkSub;
+  bool _remoteConnectedNow = false;
+  bool? _remoteConnectedAtBackground;
+  bool _remoteDroppedInBackground = false;
 
   RuntimeBridge get _bridge => ref.read(runtimeBridgeProvider);
 
@@ -104,7 +111,13 @@ class BackgroundNetController extends Notifier<BackgroundNetReason?> {
     _loading ??= _load();
     // Turn ends on the on-device engine: when to introduce 后台保活.
     ref.listen(localHostEventsProvider, (_, next) => _follow(next), fireImmediately: true);
-    ref.onDispose(() => unawaited(_events?.cancel()));
+    // A remote link lost while the app is away (vendor froze the process, or
+    // killed the network): a background cut, just like a blocked local engine.
+    ref.listen(activeHostProvider, (_, next) => _followLink(next), fireImmediately: true);
+    ref.onDispose(() {
+      unawaited(_events?.cancel());
+      unawaited(_linkSub?.cancel());
+    });
     return null;
   }
 
@@ -145,12 +158,48 @@ class BackgroundNetController extends Notifier<BackgroundNetReason?> {
     });
   }
 
+  /// Observe the active remote link's connection state so a background cut is
+  /// noticed (local hosts have no link; the on-device engine is watched in
+  /// [_follow]).
+  void _followLink(HostRef host) {
+    unawaited(_linkSub?.cancel());
+    _linkSub = null;
+    _remoteConnectedNow = false;
+    _remoteConnectedAtBackground = null;
+    _observedLink = null;
+    if (host.isLocal) return;
+    final link = ref.read(hostLinkProvider(host));
+    if (link == null) return;
+    _observedLink = link;
+    _remoteConnectedNow = link.status.isConnected;
+    _linkSub = link.statuses.listen((status) {
+      final wasConnected = _remoteConnectedNow;
+      _remoteConnectedNow = status.isConnected;
+      // Dart is still running but the vendor cut the socket and the link is
+      // already recovering: a live drop we must not lose sight of.
+      if (!_visible && wasConnected && !_remoteConnectedNow) _remoteDroppedInBackground = true;
+    });
+  }
+
+  /// Whether the active remote link was lost while the app was away. A vendor
+  /// can freeze the process outright (Dart stops running, so no live drop is
+  /// seen) or let it run and kill the socket (a live drop is observed).
+  bool _remoteDrop() {
+    if (_observedLink == null) return false;
+    final atBackground = _remoteConnectedAtBackground;
+    _remoteConnectedAtBackground = null;
+    if (atBackground == true && !_remoteConnectedNow) return true; // hard freeze
+    return _remoteDroppedInBackground; // soft kill: observed live drop while away
+  }
+
   /// The app left the screen ([visible] false) or came back.
   void setVisible(bool visible) {
     if (visible == _visible) return;
     _visible = visible;
     if (!visible) {
       _since = DateTime.now();
+      _remoteConnectedAtBackground = _observedLink == null ? null : _remoteConnectedNow;
+      _remoteDroppedInBackground = false;
       return;
     }
     final since = _since;
@@ -177,7 +226,9 @@ class BackgroundNetController extends Notifier<BackgroundNetReason?> {
       exempt: await _exempt(),
       shown: _shown,
       blockedAt: status.networkBlockedAt,
-      transportFailed: _transportFailed(since, now),
+      // The on-device engine's failed model requests, or a remote link the
+      // vendor cut and the app had to reconnect.
+      transportFailed: _transportFailed(since, now) || _remoteDrop(),
     );
     if (reason == null || !ref.mounted || !_visible) return;
     _show(reason);

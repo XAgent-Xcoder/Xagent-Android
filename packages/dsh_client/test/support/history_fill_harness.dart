@@ -77,6 +77,14 @@ class HistoryFillHarness {
   final failure = Completer<void>();
   final logs = <SessionLogEvent>[];
   final liveLast = Completer<SessionLogEvent>();
+  /// Completes with the first SessionLogEvent emitted after the snapshot.
+  final liveAfter = Completer<SessionLogEvent>();
+  /// Completes with the first SessionLogEvent whose seq is below the snapshot
+  /// cursor — i.e. an event delivered by the snapshot-first background gap
+  /// fill, not by the snapshot window or the live stream.
+  final firstBackfill = Completer<SessionLogEvent>();
+  /// Completes with the first non-cursor-0 snapshot the listener sees.
+  final recent = Completer<SessionSnapshotEvent>();
   FakeMuxSocket? followSocket;
   String? followId;
   bool closing = false;
@@ -96,6 +104,8 @@ class HistoryFillHarness {
     required Map<int, List<Map<String, Object?>>> pages,
     bool includeSyncEvents = true,
     Set<int> lastPages = const {},
+    bool snapshotFirst = false,
+    bool contiguousSnapshot = false,
   }) async {
     final host = await FakeDsh.start();
     final connection = DshConnection(host.baseUri);
@@ -127,21 +137,43 @@ class HistoryFillHarness {
           ? [historyFrame(0)]
           : harness.replacementComplete
           ? [for (var seq = 1; seq <= cursor; seq++) historyFrame(seq)]
+          : contiguousSnapshot
+          ? [for (var seq = 1; seq <= cursor; seq++) historyFrame(seq)]
+          : snapshotFirst
+          // A recent-window snapshot: only the last three frames. The gap fill
+          // is expected to back up through the pages for 1..cursor-2.
+          ? [historyFrame(cursor - 2), historyFrame(cursor - 1), historyFrame(cursor)]
           : [historyFrame(cursor)];
       socket.item(id, historySnapshot(harness.opens == 1 ? 0 : cursor, records));
     };
     harness.subscription = harness.client
-        .watch('s', options: WatchOptions(includeSyncEvents: includeSyncEvents, includeHostEvents: false))
+        .watch(
+          's',
+          options: WatchOptions(
+            includeSyncEvents: includeSyncEvents,
+            includeHostEvents: false,
+            snapshotFirst: snapshotFirst,
+          ),
+        )
         .listen(
           (event) {
             if (event is SessionLogEvent) {
               harness.logs.add(event);
               if (event.seq == cursor && !harness.liveLast.isCompleted) harness.liveLast.complete(event);
+              // A backfilled event has seq below the snapshot cursor (it came
+              // from the gap fill, not the recent window or the live stream).
+              if (event.seq < cursor && !harness.firstBackfill.isCompleted) {
+                harness.firstBackfill.complete(event);
+              }
+              if (harness.recent.isCompleted && !harness.liveAfter.isCompleted) {
+                harness.liveAfter.complete(event);
+              }
             }
             if (event is! SessionSnapshotEvent) return;
             harness.snapshots.add(event);
             final target = event.cursor == 0 ? harness.first : harness.recovered;
             if (!target.isCompleted) target.complete(event);
+            if (event.cursor != 0 && !harness.recent.isCompleted) harness.recent.complete(event);
           },
           onError: (Object error, StackTrace stack) {
             harness.errors.add(error);

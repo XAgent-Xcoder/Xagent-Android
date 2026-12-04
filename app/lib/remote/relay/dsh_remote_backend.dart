@@ -9,8 +9,9 @@ import '../../l10n/l10n.dart';
 import '../../secrets/secure_storage.dart';
 import '../link_status.dart';
 import '../secret_store.dart';
-import 'relay_backend.dart';
 import 'network_route.dart';
+import 'relay_backend.dart';
+import 'webrtc_peer.dart';
 
 /// [RelayBackend] over `packages/dsh_remote` (ds-harness-remote by 李国宝:
 /// account login, Host directory with key pinning, Noise IK over the Relay).
@@ -54,6 +55,11 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
         return transportsForRemoteRoute(route);
       };
     }
+    // Warm the native libwebrtc factory off the critical path: the first
+    // connect's WebRTC negotiation no longer pays the factory-initialization
+    // cost on its own timer. No-op when direct is disabled or there is no
+    // peer connector (Relay-only hosts).
+    if (direct && peerConnector != null) unawaited(prewarmWebRtc());
   }
 
   final remote.RemoteAccount account;
@@ -220,7 +226,17 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
     // A kick probe (spec §6.2: cut the wait short) gets a tight budget — it is
     // a wakeup check, not a periodic health monitor. A dead tunnel must time
     // out fast so the relay reconnects; a live one answers in milliseconds.
-    return carrier.probe(timeout: const Duration(seconds: 2));
+    final alive = await carrier.probe(timeout: const Duration(milliseconds: 700));
+    if (!alive) {
+      // The probe just closed the dead session. Its auto-retry would back off
+      // 250–500 ms before redialing; a foreground kick must not wait for that.
+      // Refresh the owned REST client too: a background freeze or long outage
+      // leaves its keep-alive sockets dead, and the first reconnect would
+      // otherwise stall on a 10 s timeout reusing one.
+      account.api.resetConnections();
+      carrier.reconnect();
+    }
+    return alive;
   }
 
   @override
@@ -264,12 +280,16 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
     return value;
   }
 
+  static String _ms(Duration? d) => d == null ? '-' : '${d.inMilliseconds}ms';
+
   static void _logNetwork(RemoteNetworkStatus value) {
     debugPrint(
       '[dsh-remote] transport=${value.path?.name ?? 'unknown'} '
       'setupMs=${value.connectDuration?.inMilliseconds ?? 'unknown'} '
       'rttMs=${value.roundTripTime?.inMilliseconds ?? 'unmeasured'} '
-      'fallback=${value.safeFallbackReason ?? 'none'}',
+      'fallback=${value.safeFallbackReason ?? 'none'} '
+      'wsMs=${_ms(value.wsDuration)} rtcMs=${_ms(value.rtcDuration)} '
+      'noiseMs=${_ms(value.noiseDuration)} describeMs=${_ms(value.describeDuration)}',
     );
   }
 
@@ -300,6 +320,10 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
       remote.RemoteIceProtocol.tcp => NetworkIceProtocol.tcp,
       null => null,
     },
+    wsDuration: snapshot.wsDuration,
+    rtcDuration: snapshot.rtcDuration,
+    noiseDuration: snapshot.noiseDuration,
+    describeDuration: snapshot.describeDuration,
   );
 
   @override

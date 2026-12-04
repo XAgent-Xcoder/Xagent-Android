@@ -130,6 +130,8 @@ class DshMux {
   bool _closed = false;
   bool _everConnected = false;
   Future<void>? _connecting;
+  int _dialEpoch = 0;
+  DateTime? _dialStarted;
   Timer? _retryTimer;
   Timer? _readyTimer;
   Object? _lastError;
@@ -208,7 +210,18 @@ class DshMux {
     }
     // The loss above queues a backed-off retry; an explicit reconnect goes now.
     // An attempt still starting (reconnect() from inside link.start) cannot be
-    // replaced yet, so it keeps that queued retry.
+    // replaced yet, so it keeps that queued retry — unless it has been in
+    // flight past one second, which is the signature of a zombie dial that a
+    // background-limited network left stuck in openLink. That one is stale:
+    // bump the epoch so its late-arriving link is dropped, clear the lock, and
+    // dial fresh. A younger dial is finishing normally and is left alone.
+    final inFlight = _connecting;
+    final since = _dialStarted;
+    if (inFlight != null && since != null && DateTime.now().difference(since) > const Duration(seconds: 1)) {
+      _dialEpoch++;
+      _connecting = null;
+      _dialStarted = null;
+    }
     _attempt = 0;
     if (_connecting == null) _retryTimer?.cancel();
     _ensureConnecting();
@@ -278,10 +291,15 @@ class DshMux {
   void _ensureConnecting() {
     if (_closed || _connecting != null || _link != null) return;
     if (_retryTimer?.isActive ?? false) return;
-    _connecting = _connectOnce().whenComplete(() => _connecting = null);
+    final epoch = _dialEpoch;
+    _dialStarted = DateTime.now();
+    _connecting = _connectOnce(epoch).whenComplete(() {
+      _connecting = null;
+      _dialStarted = null;
+    });
   }
 
-  Future<void> _connectOnce() async {
+  Future<void> _connectOnce(int epoch) async {
     _setState(_everConnected ? DshConnectionState.reconnecting : DshConnectionState.connecting);
     final DshMuxLink link;
     try {
@@ -301,6 +319,13 @@ class DshMux {
     } on DshException catch (error) {
       _lastError = error;
       _scheduleRetry();
+      return;
+    }
+    // The dial was superseded while openLink was in flight (a stale zombie
+    // cancelled by reconnect()). Its link must not clobber the fresh dial's:
+    // close it and let the new epoch own the socket.
+    if (_dialEpoch != epoch) {
+      unawaited(link.close(4000, 'superseded dial'));
       return;
     }
     if (_closed) {

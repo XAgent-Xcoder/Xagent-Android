@@ -10,6 +10,8 @@ import 'package:dsh_app/runtime/background_net.dart';
 import 'package:dsh_app/runtime/runtime_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/remote/link_status.dart';
 import 'package:dsh_app/ui/chat/chat_header.dart';
 import 'package:dsh_app/ui/notify/background_net_host.dart';
 import 'package:dsh_app/ui/settings/background_guide_page.dart';
@@ -55,6 +57,68 @@ class _Fixed extends BackgroundNetController {
 
   @override
   BackgroundNetReason? build() => initial;
+}
+
+class _NoopCarrier extends DshCarrier {
+  @override
+  String get kind => 'noop';
+  @override
+  DshTracer? get tracer => null;
+  @override
+  Future<RpcResult> call(String endpoint, Map<String, Object?> args, {Duration? timeout}) async =>
+      throw StateError('noop');
+  @override
+  Future<DshMuxLink> openLink(MuxOptions options) async => throw StateError('noop');
+  @override
+  Future<void> close() async {}
+}
+
+/// A DshClient that does nothing; only satisfies the [HostConnection] type.
+class _StubClient extends DshClient {
+  _StubClient() : super.withCarrier(_NoopCarrier());
+}
+
+/// Active host: a relay device, so the controller observes its link.
+class _ActiveHost extends ActiveHostController {
+  @override
+  HostRef build() => const HostRef.relay('h1');
+}
+
+/// Fake relay link: statuses emitted on [set]; the drop flag is observed by the
+/// controller while the app is backgrounded.
+class _FakeLink implements HostLink {
+  final _statuses = StreamController<HostLinkStatus>.broadcast(sync: true);
+  HostLinkStatus _status = const HostLinkStatus(HostLinkPhase.idle);
+  final _client = _StubClient();
+
+  @override
+  HostLinkStatus get status => _status;
+
+  @override
+  Stream<HostLinkStatus> get statuses => _statuses.stream;
+
+  @override
+  DshClient? get currentClient => _status.isConnected ? _client : null;
+
+  @override
+  Stream<DshClient> get clients => const Stream.empty();
+
+  @override
+  Future<DshClient> open() async => _client;
+
+  @override
+  void kick() {}
+
+  @override
+  void retry() {}
+
+  @override
+  Future<void> close() async => _statuses.close();
+
+  void set(HostLinkPhase phase, {int attempt = 1}) {
+    _status = HostLinkStatus(phase, attempt: attempt);
+    _statuses.add(_status);
+  }
 }
 
 LlmRetryEvent _retry(int seq, DateTime at, String code) => LlmRetryEvent(
@@ -247,6 +311,104 @@ void main() {
       events.add(const SessionStatusEvent('s2', false));
       await settle();
       expect(c.read(backgroundNetProvider), isNull);
+    });
+
+    /// A relay host that is the active connection; the link's statuses stream
+    /// is what the controller observes for a background drop.
+    ProviderContainer remoteContainer(_FakeLink link) {
+      final c = ProviderContainer(
+        overrides: [
+          runtimeBridgeProvider.overrideWithValue(bridge),
+          localRuntimeProvider.overrideWith(_Runtime.new),
+          localHostEventsProvider.overrideWithValue(events.stream),
+          activeHostProvider.overrideWith(() => _ActiveHost()),
+          hostLinkProvider(const HostRef.relay('h1')).overrideWith((ref) => link),
+          activeConnectionProvider.overrideWithValue(
+            AsyncData(HostConnection(client: _StubClient(), isLocal: false, kind: HostKind.relay, hostId: 'h1')),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(backgroundNetProvider, (_, _) {});
+      return c;
+    }
+
+    test('a relay link that drops while backgrounded: the failures line', () async {
+      final link = _FakeLink();
+      final c = remoteContainer(link);
+      await settle();
+      link.set(HostLinkPhase.connected);
+      await settle();
+      final net = c.read(backgroundNetProvider.notifier);
+      net.setVisible(false);
+      link.set(HostLinkPhase.reconnecting);
+      net.setVisible(true);
+      await settle();
+      expect(c.read(backgroundNetProvider), BackgroundNetReason.failures);
+      net.dismiss();
+    });
+
+    test('a relay link that stays connected while away says nothing', () async {
+      final link = _FakeLink();
+      final c = remoteContainer(link);
+      await settle();
+      link.set(HostLinkPhase.connected);
+      await settle();
+      final net = c.read(backgroundNetProvider.notifier);
+      net.setVisible(false);
+      net.setVisible(true);
+      await settle();
+      expect(c.read(backgroundNetProvider), isNull);
+    });
+
+    test('a relay link that drops in the foreground is not background news', () async {
+      final link = _FakeLink();
+      final c = remoteContainer(link);
+      await settle();
+      link.set(HostLinkPhase.connected);
+      await settle();
+      link.set(HostLinkPhase.reconnecting);
+      await settle();
+      expect(c.read(backgroundNetProvider), isNull);
+    });
+
+    test('exempt battery: a relay drop in the background still says nothing', () async {
+      bridge.exempt = true;
+      final link = _FakeLink();
+      final c = remoteContainer(link);
+      await settle();
+      link.set(HostLinkPhase.connected);
+      await settle();
+      final net = c.read(backgroundNetProvider.notifier);
+      net.setVisible(false);
+      link.set(HostLinkPhase.reconnecting);
+      net.setVisible(true);
+      await settle();
+      expect(c.read(backgroundNetProvider), isNull);
+    });
+
+    test('each relay failures reason at most twice, then quiet', () async {
+      final link = _FakeLink();
+      final c = remoteContainer(link);
+      await settle();
+      final net = c.read(backgroundNetProvider.notifier);
+      for (var i = 0; i < 2; i++) {
+        link.set(HostLinkPhase.connected);
+        await settle();
+        net.setVisible(false);
+        link.set(HostLinkPhase.reconnecting);
+        net.setVisible(true);
+        await settle();
+        expect(c.read(backgroundNetProvider), BackgroundNetReason.failures, reason: 'show $i');
+        net.dismiss();
+      }
+      link.set(HostLinkPhase.connected);
+      await settle();
+      net.setVisible(false);
+      link.set(HostLinkPhase.reconnecting);
+      net.setVisible(true);
+      await settle();
+      expect(c.read(backgroundNetProvider), isNull, reason: 'third drop is quiet');
     });
   });
 

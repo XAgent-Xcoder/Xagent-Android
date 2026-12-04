@@ -24,6 +24,12 @@ Future<remote.RemotePeerConnection> flutterPeerConnector(
 
 Future<void>? _webRtcInitialization;
 
+/// Runs the native libwebrtc factory initialization early, off the first
+/// connect's critical path. Idempotent: a second call shares the in-flight
+/// future, and the factory's first configuration is kept for the process.
+/// A failure clears the memoized future so a later connect retries it.
+Future<void> prewarmWebRtc() => _webRtcInitialization ??= _initializeWebRtc();
+
 Future<void> _initializeWebRtc() async {
   try {
     // The factory keeps the first configuration for the process. Even a data-only

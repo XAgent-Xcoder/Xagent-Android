@@ -364,8 +364,19 @@ class RemoteServerApi {
 
   final Uri serverUrl;
   final Duration timeout;
-  final HttpClient _http;
+  HttpClient _http;
   final bool _ownsClient;
+
+  /// Closes the owned client's pooled sockets and opens a fresh one. Call this
+  /// after waking from a background freeze or a long network outage: the old
+  /// keep-alive sockets are likely dead (the NAT dropped them while the phone
+  /// was frozen), and reusing one would stall the first REST call on its
+  /// 10 s timeout instead of failing fast and reconnecting.
+  void resetConnections() {
+    if (!_ownsClient) return;
+    _http.close(force: true);
+    _http = HttpClient()..connectionTimeout = timeout;
+  }
 
   Future<void> health() async {
     final body = asMap(await _request('GET', '/health'));

@@ -482,6 +482,12 @@ class RemoteAccount {
   final Map<String, DateTime> _directCooldown = {};
   final Map<String, DateTime> _turnCooldown = {};
   final Map<String, String> _networkHints = {};
+  // Short-lived reuse of a freshly verified descriptor, so `describeHost`
+  // followed immediately by `connectHost` does not fire a second identical
+  // `GET /api/v1/devices/{id}` over the wire. Keyed by host id, cleared on
+  // logout/close. Entries older than [peerCacheTtl] are treated as stale.
+  final Map<String, ({AuthorizedPeer peer, DateTime at})> _peerCache = {};
+  static const peerCacheTtl = Duration(seconds: 5);
   final StreamController<RemoteConnectionState> _connectionStates = StreamController.broadcast();
 
   String get _identityKey => 'dsh_remote.v1.$_scope.identity';
@@ -910,6 +916,7 @@ class RemoteAccount {
       _identity = null;
       await _secrets.delete(_identityKey);
     }
+    _peerCache.clear();
   }
 
   /// Forces a token rotation (normally automatic, 60 s before expiry).
@@ -1301,6 +1308,7 @@ class RemoteAccount {
   /// must treat that as a genuine absence and fall back to [listHosts].
   Future<RemoteHost> describeHost(String hostId) => _guard(() async {
     final peer = await _withToken((token) => api.device(token, hostId));
+    _peerCache[hostId] = (peer: peer, at: DateTime.now());
     final pins = await _loadPins();
     final pin = pins[hostId];
     final key = peer.role == 'host' && identityKeyPattern.hasMatch(peer.identityKey) ? peer.identityKey : null;
@@ -1500,13 +1508,25 @@ class RemoteAccount {
     var token = await accessToken(forceRefresh: staleToken);
 
     // 1. Authorized descriptor + pin check (fails closed before any socket).
-    AuthorizedPeer peer;
-    try {
-      peer = await api.device(token, host.id);
-    } on RemoteApiException catch (error) {
-      if (!error.isAuthFailure) rethrow;
-      token = await accessToken(forceRefresh: true);
-      peer = await api.device(token, host.id);
+    // `describeHost` verified the descriptor a moment ago and cached it; reuse
+    // that for 5 s so a reconnect right after discovery does not fire a second
+    // identical `GET /api/v1/devices/{id}`. A bare connectHost (no preceding
+    // describeHost) finds no entry and fetches fresh, so a rotated identity key
+    // is still caught by _checkPin. connectHost never writes the cache — only
+    // describeHost does — which is what keeps key-change detection live.
+    AuthorizedPeer? peer;
+    final cached = _peerCache[host.id];
+    if (cached != null && DateTime.now().difference(cached.at) < peerCacheTtl) {
+      peer = cached.peer;
+    }
+    if (peer == null) {
+      try {
+        peer = await api.device(token, host.id);
+      } on RemoteApiException catch (error) {
+        if (!error.isAuthFailure) rethrow;
+        token = await accessToken(forceRefresh: true);
+        peer = await api.device(token, host.id);
+      }
     }
     if (peer.role != 'host' || peer.deviceId != host.id || !identityKeyPattern.hasMatch(peer.identityKey)) {
       throw const RemoteConnectException(
@@ -1533,6 +1553,7 @@ class RemoteAccount {
     final transport = selection.transport;
 
     // 3. Noise IK (client = initiator) against the pinned key.
+    final noise = Stopwatch()..start();
     final channel = await SecureChannel.establish(
       transport: transport,
       clientDeviceId: identity.deviceId,
@@ -1541,19 +1562,24 @@ class RemoteAccount {
       hostDeviceId: host.id,
       hostIdentityKey: hostKey,
     );
+    noise.stop();
     final rpc = RemoteRpcClient(channel);
     // A failed live carrier needs a fresh Noise session on a different path.
     // Cooldowns are short, account-local hints; no candidate or token is kept.
     unawaited(
       rpc.done.then((reason) {
         if (!reason.retryable || reason.code == 'CLIENT_CLOSED') return;
-        final until = DateTime.now().add(const Duration(seconds: 45));
+        // Direct-failure cooldown: 30 minutes so a same-route redial skips
+        // the WebRTC stage. Route change clears it (below). TURN cooldown
+        // stays 45 s: TURN credentials are cheap to re-fetch.
+        final untilDirect = DateTime.now().add(const Duration(minutes: 30));
+        final untilTurn = DateTime.now().add(const Duration(seconds: 45));
         switch (transport is WebRtcTransport ? transport.actualMode ?? transport.mode : transport.mode) {
           case RemoteTransportMode.lan || RemoteTransportMode.p2p:
-            _directCooldown[host.id] = until;
+            _directCooldown[host.id] = untilDirect;
           case RemoteTransportMode.turn:
-            _directCooldown[host.id] = until;
-            _turnCooldown[host.id] = until;
+            _directCooldown[host.id] = untilDirect;
+            _turnCooldown[host.id] = untilTurn;
           case RemoteTransportMode.relay:
             break;
         }
@@ -1562,6 +1588,7 @@ class RemoteAccount {
 
     // 4. Capability probe: the first RPC must be harness.transport.describe.
     var probingCapabilities = true;
+    final describe = Stopwatch()..start();
     try {
       final description = asMap(
         await rpc.call('harness.transport.describe', const <String, Object?>{}, timeout: const Duration(seconds: 10)),
@@ -1621,6 +1648,7 @@ class RemoteAccount {
         }
       }
       historyMode.negotiated = compact;
+      describe.stop();
       setup.stop();
       RemoteNetworkDiagnostics snapshot() => RemoteNetworkDiagnostics(
         transportMode: transport is WebRtcTransport ? transport.actualMode : transport.mode,
@@ -1633,6 +1661,10 @@ class RemoteAccount {
                 ? RemoteNetworkFallbackReason.pathUnverified
                 : null),
         observedAt: DateTime.now(),
+        wsDuration: selection.wsDuration,
+        rtcDuration: selection.rtcDuration,
+        noiseDuration: noise.elapsed,
+        describeDuration: describe.elapsed,
       );
       return RemoteHostSession(
         rpc: rpc,
@@ -1690,9 +1722,11 @@ class RemoteAccount {
   }) async {
     final connector = peerConnector;
     if (connector == null) {
+      final ws = Stopwatch()..start();
       return _TransportSelection(
         await _connectRelay(token, hostId, isCancelled: isCancelled),
         RemoteNetworkFallbackReason.webrtcUnavailable,
+        wsDuration: ws.elapsed,
       );
     }
     var preferred = RemoteTransportMode.values;
@@ -1737,18 +1771,25 @@ class RemoteAccount {
         isRecovery ? Future.value(const []) : api.turnCredentials(token, id);
 
     if (!wantDirect && !wantTurn) {
-      return _TransportSelection(await _connectRelay(token, hostId, isCancelled: isCancelled), reason);
+      final ws = Stopwatch()..start();
+      return _TransportSelection(
+        await _connectRelay(token, hostId, isCancelled: isCancelled),
+        reason,
+        wsDuration: ws.elapsed,
+      );
     }
+    final ws = Stopwatch()..start();
     var control = await _connectRelay(token, hostId, direct: true, preferred: preferred, isCancelled: isCancelled);
     if (control.directTransports.isEmpty) {
-      return _TransportSelection(control, RemoteNetworkFallbackReason.webrtcUnavailable);
+      return _TransportSelection(control, RemoteNetworkFallbackReason.webrtcUnavailable, wsDuration: ws.elapsed);
     }
     wantDirect = wantDirect && control.directTransports.any((p) => p == 'lan' || p == 'p2p');
     wantTurn = wantTurn && control.directTransports.contains('turn');
     var directFailed = false;
     if (wantDirect) {
       try {
-        final rtc = await WebRtcTransport.negotiate(
+        final rtc = Stopwatch()..start();
+        final transport = await WebRtcTransport.negotiate(
           control: control,
           connector: connector,
           iceServers: fetchIce,
@@ -1756,11 +1797,12 @@ class RemoteAccount {
           iceServersTimeout: isRecovery ? recoveryIceServersTimeout : iceServersTimeout,
           honorServerTimeout: !isRecovery,
         );
-        return _TransportSelection(rtc, reason);
+        rtc.stop();
+        return _TransportSelection(transport, reason, wsDuration: ws.elapsed, rtcDuration: rtc.elapsed);
       } on WebRtcUnavailable catch (error) {
         directFailed = true;
         reason = error.timedOut ? RemoteNetworkFallbackReason.directTimeout : RemoteNetworkFallbackReason.directFailed;
-        _directCooldown[hostId] = DateTime.now().add(const Duration(seconds: 45));
+        _directCooldown[hostId] = DateTime.now().add(const Duration(minutes: 30));
         _notifyFallback(reason);
       }
       if (wantTurn) {
@@ -1769,7 +1811,8 @@ class RemoteAccount {
     }
     if (wantTurn) {
       try {
-        final rtc = await WebRtcTransport.negotiate(
+        final rtc = Stopwatch()..start();
+        final transport = await WebRtcTransport.negotiate(
           control: control,
           connector: connector,
           iceServers: fetchIce,
@@ -1778,7 +1821,8 @@ class RemoteAccount {
           relayOnly: true,
           honorServerTimeout: !isRecovery,
         );
-        return _TransportSelection(rtc, reason);
+        rtc.stop();
+        return _TransportSelection(transport, reason, wsDuration: ws.elapsed, rtcDuration: rtc.elapsed);
       } on WebRtcUnavailable catch (error) {
         if (error.turnUnavailable) {
           reason ??= RemoteNetworkFallbackReason.turnUnavailable;
@@ -1794,7 +1838,7 @@ class RemoteAccount {
     } else if (!wantDirect) {
       await control.close();
     }
-    return _TransportSelection(await _connectRelay(token, hostId, isCancelled: isCancelled), reason);
+    return _TransportSelection(await _connectRelay(token, hostId, isCancelled: isCancelled), reason, wsDuration: ws.elapsed);
   }
 
   void _notifyFallback(RemoteNetworkFallbackReason reason) {
@@ -1868,6 +1912,7 @@ class RemoteAccount {
   Future<void> close() async {
     await _active?.close();
     _active = null;
+    _peerCache.clear();
     await _connectionStates.close();
     api.close();
   }
@@ -1944,7 +1989,9 @@ class _ActiveConnection {
 }
 
 class _TransportSelection {
-  const _TransportSelection(this.transport, this.fallbackReason);
+  const _TransportSelection(this.transport, this.fallbackReason, {this.wsDuration, this.rtcDuration});
   final SecureHandshakeTransport transport;
   final RemoteNetworkFallbackReason? fallbackReason;
+  final Duration? wsDuration;
+  final Duration? rtcDuration;
 }
