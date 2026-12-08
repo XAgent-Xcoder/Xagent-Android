@@ -45,9 +45,14 @@ const Set<String> harnessRemoteAllowlist = {
   'llm/discoverModels',
   'llm/listConfigurableProviders',
   'llm/listProviders',
+  // Live-activity turn tracking (docs/design §4): the Host reports a turn's
+  // runRef and revision so the phone can follow it and the Server can push it
+  // offline. Older Hosts fall back to the managed-agent endpoint.
+  'liveActivity/track',
   // Xcodex managed Agent plugin; older Hosts may still refuse these endpoints.
   'managedAgent/agents',
   'managedAgent/create',
+  'managedAgent/trackLiveActivity',
   'messageFeedback/delete',
   'messageFeedback/list',
   'messageFeedback/put',

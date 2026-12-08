@@ -8,6 +8,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// google-services reads app/google-services.json (Firebase app config, never committed). When it
+// is absent — cloud CI, a fresh checkout, a GMS-less build — skip the plugin and let the native
+// FcmPushService degrade at run time (no token, no crash). The firebase-messaging library below is
+// always on the classpath; only its initialisation is gated.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val keyProps = Properties().apply {
     rootProject.file("key.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -177,4 +185,10 @@ dependencies {
     // pulls in (bcprov-jdk15to18:1.81); adding jdk18on next to it duplicates every class.
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     implementation("androidx.webkit:webkit:1.15.0") // Apache-2.0: web islands' force dark (webview_flutter's own version)
+    // Native FCM only — never the FlutterFire plugin (it would install its own
+    // FirebaseMessagingService that races our FcmPushService for MESSAGING_EVENT,
+    // and it is absent from the shared HarmonyOS pubspec). Initialisation is
+    // gated on app/google-services.json above; a device without GMS degrades at
+    // run time with a null token.
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
 }

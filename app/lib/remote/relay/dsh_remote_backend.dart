@@ -22,7 +22,7 @@ import 'webrtc_peer.dart';
 ///
 /// [direct] (直连优先) lets connections try LAN / P2P / TURN over
 /// [peerConnector] (flutter_webrtc) before the Server's relay.
-class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayPairingBackend {
+class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayPairingBackend, RelayFcmBackend {
   DshRemoteRelayBackend({
     required SecretStore secrets,
     Object? serverUrl,
@@ -117,6 +117,24 @@ class DshRemoteRelayBackend implements RelayBackend, RelayNetworkBackend, RelayP
 
   @override
   String get serverLabel => account.serverUrl.host;
+
+  @override
+  remote.RemoteServerApi? get fcmApi => account.api;
+
+  /// The signed-in account's current Server bearer, for FCM register (docs/design §4.4).
+  /// Null when signed out or the token cannot be read — the phone caches it at
+  /// register time so a later account switch can still unregister the old pair.
+  @override
+  Future<String?> fcmBearer() async {
+    if (await account.currentUser() == null) return null;
+    try {
+      return await account.accessToken();
+    } on Object {
+      // A bearer that cannot be read right now is a skip, not an error: the
+      // next sign-in / token rotation re-plans the registration.
+      return null;
+    }
+  }
 
   @override
   Future<RelayUser?> currentUser() => _map(() async {

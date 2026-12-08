@@ -332,6 +332,15 @@ class NotifyChannel {
   final MethodChannel _methods;
   final EventChannel _taps;
   final EventChannel _actions = const EventChannel('dsh/notify/actions');
+  final EventChannel _fcmTokens = const EventChannel('dsh/notify/fcmTokens');
+
+  /// The token on listen, then every rotation after. `null` events mark a
+  /// build with no Firebase config; a rotation event is always a fresh token.
+  /// Listen only on Android — there is no FCM elsewhere.
+  Stream<String?> get fcmTokens => _fcmTokens
+      .receiveBroadcastStream()
+      .map((e) => e is String ? e : null)
+      .handleError((Object _) {}, test: (e) => e is MissingPluginException || e is PlatformException);
 
   Future<NotifySystemStatus> status() async {
     try {
@@ -453,6 +462,48 @@ class NotifyChannel {
     'result': result.name,
     'actionId': ?action.actionId,
   });
+
+  /// The signed-in relay account the offline cards belong to ("" clears it).
+  Future<void> setFcmAccount(String account) => _call('fcmAccount', {'account': account});
+
+  /// Record or advance the runRef → conversation mapping an offline push
+  /// rebuilds a card from. Only declassified control fields travel here —
+  /// never the raw session id or title the Server sent (docs/design §4.4).
+  Future<void> putRunRef({
+    required String runRef,
+    required String account,
+    required String host,
+    required String sessionId,
+    required String title,
+    required int expiresAt,
+    required int revision,
+    String state = 'done',
+    int? sinceMs,
+  }) =>
+      _call('runRef', {
+        'runRef': runRef,
+        'account': account,
+        'host': host,
+        'sessionId': sessionId,
+        'title': title,
+        'expiresAt': expiresAt,
+        'revision': revision,
+        'state': state,
+        'sinceMs': ?sinceMs,
+      });
+
+  /// Drop one mapping (its round is over or the user untracked it).
+  Future<void> removeRunRef(String runRef) => _call('runRefRemove', {'runRef': runRef});
+
+  /// A sign-out: drop every mapping [account] recorded.
+  Future<void> clearRunRefs(String account) => _call('runRefClear', {'account': account});
+
+  /// A reconnect that confirmed no active round for (host, sessionId): drop
+  /// that session's non-terminal mappings. Terminal records stay (their card
+  /// is still in its hour window). This is the cross-process cleanup path —
+  /// after a cold start the in-memory session→runRef index is gone.
+  Future<void> clearNonTerminalRunRefs(String host, String sessionId) =>
+      _call('runRefClearSession', {'host': host, 'sessionId': sessionId});
 
   Future<void> _call(String method, [Map<String, Object?>? args]) async {
     try {

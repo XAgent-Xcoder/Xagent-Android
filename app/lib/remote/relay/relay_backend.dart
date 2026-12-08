@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dsh_client/dsh_client.dart';
+import 'package:dsh_remote/dsh_remote.dart' as remote;
 
 import '../../l10n/l10n.dart';
 import '../../state/balance_state.dart' show DeepSeekBalance;
@@ -202,6 +203,20 @@ abstract interface class RelayNetworkBackend {
 /// read or the Server offers none.
 abstract interface class RelayBalanceBackend {
   Future<DeepSeekBalance?> balance();
+}
+
+/// Optional FCM device registration for offline push (docs/design §4.4),
+/// without expanding the account/backend contract. Implemented by the relay
+/// backend; absent on a backend the relay is turned off for.
+abstract interface class RelayFcmBackend {
+  /// The signed-in account's Server REST api, the one `fcmRegister` /
+  /// `fcmUnregister` go through. Null when the relay is off.
+  remote.RemoteServerApi? get fcmApi;
+
+  /// The signed-in account's current Server bearer, or `null` when signed out
+  /// or the token cannot be read. The phone caches it at register time so a
+  /// later account switch can still unregister the old pair's token.
+  Future<String?> fcmBearer();
 }
 
 /// The relay turned off: nothing to sign in to or connect to.

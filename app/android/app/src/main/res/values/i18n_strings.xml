@@ -50,6 +50,17 @@
     <string name="live_channel_description">What DSH is doing, waiting on, or doing on the phone, in the status bar and on the lock screen</string>
     <string name="live_chip_phone">Acting</string>
     <string name="live_chip_paused">Paused</string>
+    <!-- the offline (FCM) task card's chip words and lock-screen public text:
+         a pushed card must read like the live one, and the lock screen shows
+         this generic line, never the conversation title -->
+    <string name="task_chip_running">Running</string>
+    <string name="task_chip_waiting_approval">Approve</string>
+    <string name="task_chip_waiting_input">Reply</string>
+    <string name="task_chip_done">Done</string>
+    <string name="task_chip_failed">Failed</string>
+    <string name="task_chip_stopped">Stopped</string>
+    <string name="task_chip_ended">Ended</string>
+    <string name="task_public">Xagent has a running task</string>
     <!-- overlay -->
     <string name="overlay_allow_once">Allow once</string>
     <string name="overlay_allow_round">Allow this turn</string>

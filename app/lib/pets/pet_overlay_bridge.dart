@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../companion/companion_float.dart';
+import '../state/fcm_register_state.dart';
 import '../state/idle_sync.dart';
 import '../state/live_activity_state.dart';
 import '../ui/common/app_dialog.dart';
@@ -31,6 +32,11 @@ final petOverlayBridgeProvider = Provider<void>((ref) {
   // The idle sync pass refreshes recent conversations while the host is
   // connected and no turn is running; it fires from the same signal graph.
   ref.watch(idleSyncControllerProvider);
+  // FCM offline push registration (docs/design §4.4, Batch 4): Android with
+  // GMS only; the token is read once on mount and re-planned on every
+  // account / prefs / token rotation. No-op (null) on other platforms or a
+  // no-config build.
+  ref.watch(fcmRegisterProvider);
   ref.listen<PetState>(petStateProvider, (previous, next) {
     if (previous == next) return;
     final push = ref.read(petOverlayPushProvider);

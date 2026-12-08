@@ -47,6 +47,16 @@
     <string name="live_channel_description">DSH 在干活、等你处理或在操作手机时，显示在状态栏和锁屏上</string>
     <string name="live_chip_phone">操作中</string>
     <string name="live_chip_paused">已暂停</string>
+    <!-- 离线（FCM）任务卡的胶囊词与锁屏公开文案：推送卡读起来要和在线
+         卡一致，锁屏只显示这行通用文案，绝不显示会话标题 -->
+    <string name="task_chip_running">运行中</string>
+    <string name="task_chip_waiting_approval">待审批</string>
+    <string name="task_chip_waiting_input">待回答</string>
+    <string name="task_chip_done">已完成</string>
+    <string name="task_chip_failed">出错了</string>
+    <string name="task_chip_stopped">已停止</string>
+    <string name="task_chip_ended">已结束</string>
+    <string name="task_public">Xagent 有任务在跑</string>
     <!-- overlay -->
     <string name="overlay_allow_once">允许一次</string>
     <string name="overlay_allow_round">本轮允许</string>

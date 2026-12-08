@@ -13,3 +13,8 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firebase app config: a client secret. Never committed — without it the build
+# skips the google-services plugin and FCM degrades at run time.
+app/google-services.json
+**/google-services.json

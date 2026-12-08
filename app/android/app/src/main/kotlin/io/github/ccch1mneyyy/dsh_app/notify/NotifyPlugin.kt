@@ -15,6 +15,9 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+
 /**
  * Flutter bridge for chat notifications: MethodChannel `dsh/notify` (status / show / cancel /
  * openSettings / actionResult, and the live activity's live / liveStatus / openLiveSettings),
@@ -36,10 +39,15 @@ class NotifyPlugin :
     private lateinit var methods: MethodChannel
     private lateinit var events: EventChannel
     private lateinit var actions: EventChannel
+    private lateinit var tokenEvents: EventChannel
     private var actionSink: EventChannel.EventSink? = null
+    private var tokenSink: EventChannel.EventSink? = null
     private var activity: ActivityPluginBinding? = null
     private var sink: EventChannel.EventSink? = null
     private var pendingTap: Map<String, Any?>? = null
+
+    /** Whether this build has a Firebase config (google-services.json). */
+    private fun firebaseReady(): Boolean = runCatching { FirebaseApp.getApps(appContext).isNotEmpty() }.getOrDefault(false)
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         instance = this
@@ -55,13 +63,38 @@ class NotifyPlugin :
                 override fun onCancel(arguments: Any?) { actionSink = null }
             })
         }
+        tokenEvents = EventChannel(binding.binaryMessenger, "dsh/notify/fcmTokens").also {
+            it.setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    tokenSink = events
+                    // No Firebase config: emit null once so the Dart side
+                    // knows offline push is unavailable (silent skip).
+                    if (!firebaseReady()) {
+                        runCatching { events.success(null) }
+                        return
+                    }
+                    // The token takes a moment to materialize; emit it once
+                    // the async task completes. Rotations flow in through
+                    // FcmPushService.onNewToken → dispatchFcmToken.
+                    FirebaseMessaging.getInstance().getToken().addOnCompleteListener { task ->
+                        val s = tokenSink ?: return@addOnCompleteListener
+                        runCatching { s.success(if (task.isSuccessful) task.result else null) }
+                    }
+                }
+                override fun onCancel(arguments: Any?) {
+                    tokenSink = null
+                }
+            })
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         methods.setMethodCallHandler(null)
         events.setStreamHandler(null)
         actions.setStreamHandler(null)
+        tokenEvents.setStreamHandler(null)
         actionSink = null
+        tokenSink = null
         if (instance === this) instance = null
         sink = null
     }
@@ -171,6 +204,62 @@ class NotifyPlugin :
                 }.start()
             }
             "openLiveSettings" -> result.success(openLiveSettings())
+            // The signed-in relay account (Dart keeps it current); an empty argument clears it.
+            "fcmAccount" -> {
+                FcmRunRefStore(appContext).setAccount(call.argument<String>("account") ?: "")
+                result.success(null)
+            }
+            // Record or advance the runRef → conversation mapping the offline push rebuilds a
+            // card from (docs/design §4.4). Only declassified control fields travel this way.
+            "runRef" -> {
+                val store = FcmRunRefStore(appContext)
+                val runRef = call.argument<String>("runRef")
+                if (runRef.isNullOrEmpty()) {
+                    return result.error("bad_args", "runRef is required", null)
+                }
+                store.put(
+                    runRef = runRef,
+                    account = call.argument<String>("account") ?: "",
+                    host = call.argument<String>("host") ?: "",
+                    sessionId = call.argument<String>("sessionId") ?: "",
+                    title = call.argument<String>("title") ?: "",
+                    expiresAt = call.argument<Number>("expiresAt")?.toLong() ?: 0L,
+                    revision = call.argument<Number>("revision")?.toLong() ?: 0L,
+                    state = call.argument<String>("state") ?: "done",
+                    sinceMs = call.argument<Number>("sinceMs")?.toLong(),
+                )
+                result.success(null)
+            }
+            "runRefRemove" -> {
+                call.argument<String>("runRef")?.takeIf { it.isNotEmpty() }?.let {
+                    FcmRunRefStore(appContext).remove(it)
+                    LiveActivity.refresh(appContext)
+                }
+                result.success(null)
+            }
+            "runRefClear" -> {
+                // A sign-out: drop every mapping this account recorded, and refresh so
+                // an offline card still up on screen is cancelled right away.
+                val account = call.argument<String>("account")
+                if (!account.isNullOrEmpty()) {
+                    FcmRunRefStore(appContext).clearAccount(account)
+                    LiveActivity.refresh(appContext)
+                }
+                result.success(null)
+            }
+            "runRefClearSession" -> {
+                // A reconnect that confirmed no active round: drop this session's
+                // non-terminal mappings (the cross-process zombie-card cleanup —
+                // the in-memory session→runRef index is gone after a kill) and
+                // refresh so the stale 3083 post disappears immediately.
+                val host = call.argument<String>("host")
+                val sessionId = call.argument<String>("sessionId")
+                if (!host.isNullOrEmpty() && !sessionId.isNullOrEmpty()) {
+                    FcmRunRefStore(appContext).clearNonTerminal(host, sessionId)
+                    LiveActivity.refresh(appContext)
+                }
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
@@ -215,6 +304,17 @@ class NotifyPlugin :
         fun dispatchAction(action: Map<String, Any?>): Boolean {
             val target = instance?.actionSink ?: return false
             return runCatching { target.success(action) }.isSuccess
+        }
+
+        /** Sends a rotated FCM token to Flutter (FcmPushService.onNewToken runs on a worker thread;
+         *  EventSink requires the main thread). */
+        fun dispatchFcmToken(token: String): Boolean {
+            if (instance?.tokenSink == null) return false
+            Handler(Looper.getMainLooper()).post {
+                val target = instance?.tokenSink ?: return@post
+                runCatching { target.success(token) }
+            }
+            return true
         }
     }
 }

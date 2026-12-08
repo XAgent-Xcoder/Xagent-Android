@@ -1,5 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.notify
 
+import io.github.ccch1mneyyy.dsh_app.R
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

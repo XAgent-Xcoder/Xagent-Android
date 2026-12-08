@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/l10n.dart';
-import '../notify/chat_alerts.dart' show TurnOutcome;
 import '../notify/live_activity.dart';
 import '../notify/task_card.dart';
 import '../pets/pet_signals.dart';
@@ -14,6 +13,7 @@ import '../pets/pet_state.dart';
 import 'android_features.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart' show HostRef;
+import 'live_activity_track_state.dart';
 import 'notify_state.dart';
 
 export '../notify/live_activity.dart';
@@ -65,6 +65,30 @@ final liveActivityBridgeProvider = Provider<void>((ref) {
     if (previous == next) return;
     unawaited(ref.read(notifyChannelProvider).live(next));
   }, fireImmediately: true);
+  // Remote `liveActivity/track` (docs/design §4.2): every time the page
+  // opens a remote DSH / Claude Code / Codex session, ask the Host for the
+  // round's live snapshot and persist the `runRef` mapping so an offline
+  // push can rebuild the card while Flutter is down. A local session (PROOT
+  // engine) feeds the card from its own events; it has no remote track.
+  // Leaving the session (focus → null) does not stop the track: the round
+  // is still running on the host, and the mapping must persist so an
+  // offline push finds it.
+  ref.listen(petFocusProvider, (previous, next) {
+    if (next == null || next.host.isLocal) return;
+    unawaited(ref.read(liveActivityTrackProvider.notifier).trackFocus(next));
+  }, fireImmediately: true);
+  // A connection that is ready *after* the page opened (a cold start that
+  // renders the cached screen instantly, the tunnel not yet up) re-fires the
+  // track: the first call exited early on a null carrier. A reconnect likewise
+  // re-queries and re-writes the mapping with the Host's newer revision —
+  // idempotent, and the §4.2 still-on-B guard drops a late answer. (design §4.1:
+  // 手机发起、打开运行中会话、连接晚于页面就绪都触发首次取快照.)
+  ref.listen(activeConnectionProvider, (previous, next) {
+    if (next.value?.client == null) return;
+    final focus = ref.read(petFocusProvider);
+    if (focus == null || focus.host.isLocal) return;
+    unawaited(ref.read(liveActivityTrackProvider.notifier).trackFocus(focus));
+  });
 });
 
 // ── The task card (7-state, parallel to the pet mood) ──────────────────────

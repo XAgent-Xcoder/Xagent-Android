@@ -162,6 +162,21 @@ object LiveActivity {
 
     private fun nm(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    /** The offline task card's chip word for its render-wire `state`
+     *  (`waitingApproval` / `waitingInput` are the camelCase Kind.parse matches).
+     *  A null or unrecognized state shows no chip word — the compact island then
+     *  falls back to the clock, never to a fabricated word. */
+    private fun chipWord(ctx: Context, state: String?): String? = when (state) {
+        "running" -> AppStrings.get(ctx, R.string.task_chip_running)
+        "waitingApproval" -> AppStrings.get(ctx, R.string.task_chip_waiting_approval)
+        "waitingInput" -> AppStrings.get(ctx, R.string.task_chip_waiting_input)
+        "done" -> AppStrings.get(ctx, R.string.task_chip_done)
+        "failed" -> AppStrings.get(ctx, R.string.task_chip_failed)
+        "stopped" -> AppStrings.get(ctx, R.string.task_chip_stopped)
+        "ended" -> AppStrings.get(ctx, R.string.task_chip_ended)
+        else -> null
+    }
+
     private fun apply() {
         val ctx = app ?: return
         val promotable = enabled(ctx) && (canPromote(ctx) || XiaomiFocus.allowed(ctx))
@@ -171,6 +186,39 @@ object LiveActivity {
             null
         }
         if (content == null) {
+            // Cold-start anti-wipe (docs/design §4, paths 1-3): a new process or Dart's
+            // first empty frame would cancel the 3083 card, but a killed process may have
+            // left a still-valid offline card in FcmRunRefStore. Rebuild it instead, and
+            // without the keep-alive service (no long-lived connection to protect while
+            // Flutter is down). An expired or other-account card is not returned, so a
+            // genuinely finished card still gets cancelled here. Respects the toggle: a
+            // user who turned the live activity off gets no rebuilt card, only the
+            // separate alert-channel heads-up.
+            val offline = if (enabled(ctx)) {
+                runCatching { FcmRunRefStore(ctx).latestLiveCard(System.currentTimeMillis()) }.getOrNull()
+            } else {
+                null
+            }
+            if (offline != null) {
+                // The store hands back the raw mapping (render-wire `state`, the
+                // real `title`). The lock screen must not leak that title, and
+                // the compact island needs its state word — so this rebuild site,
+                // which alone has the localized strings, injects the generic
+                // publicText and the chip before fromMap. The store stays pure.
+                val card = offline.toMutableMap()
+                card["publicText"] = AppStrings.get(ctx, R.string.task_public)
+                card["chip"] = chipWord(ctx, offline["state"] as? String)
+                val rebuilt = LiveContent.fromMap(card)
+                if (rebuilt != null) {
+                    runCatching { post(ctx, rebuilt, promotable) }.onFailure { return }
+                    posted = true
+                    shown = rebuilt
+                    postedAt = SystemClock.elapsedRealtime()
+                    handler.removeCallbacks(repost)
+                    if (!rebuilt.ending) handler.postDelayed(repost, REFRESH_MS)
+                    return
+                }
+            }
             handler.removeCallbacks(repost)
             if (posted) nm(ctx).cancel(ID)
             posted = false
@@ -189,7 +237,10 @@ object LiveActivity {
         // 一卡两用: keep the process (and Dart's live connection) up while the card
         // is running, so the user can lock the screen or switch apps without the
         // card being frozen. Release the foreground service and its wake lock the
-        // moment the card turns terminal — no extra notification is posted.
+        // moment the card turns terminal — no extra notification is posted. The
+        // offline rebuild branch above returns before this line, so the keep-alive
+        // service never starts for a card Flutter itself isn't driving — no
+        // connection to protect, and a 60-minute wake lock would be pure drain.
         LiveTaskService.setActive(ctx, !content.ending)
     }
 

@@ -278,6 +278,17 @@
                 android:value="Keeps the user's running task card live while the app is in the background" />
         </service>
 
+        <!-- Offline task-card refresh (notify/FcmPushService.kt): when a round reaches a state the
+             Server pushes, rebuild the 3083 card and, if alert:"1", raise a heads-up — without
+             starting the Dart engine or the keep-alive service. -->
+        <service
+            android:name=".notify.FcmPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- 手机操控: reads and drives the main screen, owns the status bar / confirm overlay (phone/a11y). -->
         <service
             android:name=".phone.a11y.PhoneA11yService"

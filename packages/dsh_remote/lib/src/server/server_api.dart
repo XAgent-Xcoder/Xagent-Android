@@ -656,6 +656,28 @@ class RemoteServerApi {
     );
   }
 
+  /// `POST /api/v1/android/fcm/register`: enroll this device's FCM token and
+  /// its notification preferences so the Server can reach it when the app is
+  /// not running (docs/design/android-conversation-live-updates.md §4.4). One
+  /// long-lived token per device; the Server sends data-only messages.
+  Future<void> fcmRegister({required String fcmToken, required Map<String, Object?> prefs, required String bearer}) =>
+      _request(
+        'POST',
+        '/api/v1/android/fcm/register',
+        body: {'fcmToken': fcmToken, if (prefs.isNotEmpty) 'prefs': prefs},
+        bearer: bearer,
+      );
+
+  /// `POST /api/v1/android/fcm/unregister`: stop push for this token, either
+  /// for one task ([runRef]) or, without one, for the whole device.
+  Future<void> fcmUnregister({required String fcmToken, String? runRef, required String bearer}) => _request(
+    'POST',
+    '/api/v1/android/fcm/unregister',
+    // ignore: use_null_aware_elements
+    body: {'fcmToken': fcmToken, if (runRef != null) 'runRef': runRef},
+    bearer: bearer,
+  );
+
   /// `POST /api/v1/auth/refresh` (rotates the refresh token).
   Future<DeviceTokenPair> refresh(String deviceId, String refreshToken) async => DeviceTokenPair.parse(
     await _request('POST', '/api/v1/auth/refresh', body: {'deviceId': deviceId, 'refreshToken': refreshToken}),
