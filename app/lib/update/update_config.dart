@@ -20,23 +20,31 @@
 ///   replaces the public GitHub accelerator list (empty string = none).
 library;
 
-/// GitHub repository the releases live in.
+/// The GitHub repository the **release assets** live in: the tag, the
+/// `dsh-go-<ver>-<flavor>.apk` attachments, and the `update.json`/`SHA256SUMS`
+/// manifest. This is exactly where `tooling/release_assets.py` publishes
+/// (its `REPO` constant) — keep the two in lockstep, or the update check
+/// 404s against a repo that has no releases.
+const updateReleaseRepo = 'ccch1mneyyy/dsh-go';
+
+/// The project's public identity (the "star it" prompt, the share project
+/// link, the community.json source). That is this fork, not the release host.
 const updateRepo = 'XAgent-Xcoder/Xagent-Android';
 
 /// `releases/latest` of the REST API: tag, notes, assets with sizes and
 /// SHA-256 digests. Unauthenticated: 60 requests per hour per IP.
-final githubLatestApi = Uri.parse('https://api.github.com/repos/$updateRepo/releases/latest');
+final githubLatestApi = Uri.parse('https://api.github.com/repos/$updateReleaseRepo/releases/latest');
 
 /// The latest release's page, for "open in browser".
-final githubReleasesPage = Uri.parse('https://github.com/$updateRepo/releases/latest');
+final githubReleasesPage = Uri.parse('https://github.com/$updateReleaseRepo/releases/latest');
 
 /// A file attached to the latest release. github.com redirects to the asset
 /// CDN; not rate limited like the API and reachable through download mirrors.
-Uri githubLatestAsset(String name) => Uri.parse('https://github.com/$updateRepo/releases/latest/download/$name');
+Uri githubLatestAsset(String name) => Uri.parse('https://github.com/$updateReleaseRepo/releases/latest/download/$name');
 
 /// A file attached to the release tagged [tag].
 Uri githubReleaseAsset(String tag, String name) =>
-    Uri.parse('https://github.com/$updateRepo/releases/download/$tag/$name');
+    Uri.parse('https://github.com/$updateReleaseRepo/releases/download/$tag/$name');
 
 /// The share host. It serves the beta channel under
 /// `/beta/`; public files come from [updateDownloadOrigin].
@@ -117,7 +125,10 @@ class UpdateMirror {
     if (url.host != 'github.com') return null;
     if (releases case final base?) {
       final segments = url.pathSegments;
-      final repo = updateRepo.split('/');
+      // The release files live in [updateReleaseRepo]; the URL being rewritten
+      // is one this app built from that repo, so the segment match must be
+      // against it too — not against the fork's project identity.
+      final repo = updateReleaseRepo.split('/');
       final tagged =
           segments.length == 6 &&
           segments[0] == repo[0] &&
