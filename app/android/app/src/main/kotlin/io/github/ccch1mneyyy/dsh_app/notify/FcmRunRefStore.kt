@@ -24,8 +24,6 @@ class FcmRunRefStore(context: Context) {
         private const val PREFS = "dsh_live"
         private const val K_RUN_REFS = "fcm_run_refs"
         private const val K_ACCOUNT = "fcm_account"
-        /** Terminal task-card states (data wire): a finished card that keeps its hour window. */
-        private val TERMINAL_STATES = setOf("done", "failed", "stopped", "ended")
     }
 
     /** The relay account signed in now ("" when none); Dart keeps it current. */
@@ -53,6 +51,7 @@ class FcmRunRefStore(context: Context) {
                     revision = o.optLong("revision"),
                     state = o.optString("state"),
                     sinceMs = if (o.isNull("sinceMs")) null else o.optLong("sinceMs"),
+                    updatedAt = o.optLong("updatedAt"),
                 )
             }
         }
@@ -77,10 +76,15 @@ class FcmRunRefStore(context: Context) {
         revision: Long,
         state: String = "done",
         sinceMs: Long? = null,
+        now: Long = System.currentTimeMillis(),
     ): FcmPushDecision.Stored {
         val current = all().toMutableMap()
         val existing = current[runRef]
         if (existing != null && revision <= existing.revision) return existing
+        // Strictly increasing write time, even for two puts in the same
+        // millisecond: latestLiveCard picks the max, and a tie would let the
+        // older record win. Monotonicity also survives a clock step back.
+        val lastMax = current.values.maxOfOrNull { it.updatedAt } ?: 0L
         val value = FcmPushDecision.Stored(
             account = account,
             host = host,
@@ -90,6 +94,7 @@ class FcmRunRefStore(context: Context) {
             revision = revision,
             state = state,
             sinceMs = sinceMs,
+            updatedAt = maxOf(now, lastMax + 1),
         )
         current[runRef] = value
         write(current)
@@ -103,17 +108,18 @@ class FcmRunRefStore(context: Context) {
     }
 
     /**
-     * Drop every non-terminal mapping for this (host, sessionId) pair, leaving
-     * terminal ones and other sessions/hosts untouched. A cold start after a
-     * killed process loses Dart's in-memory `_sessionRunRef`, so a reconnect
-     * that confirms no active round has only the (host, sessionId) key to clean
-     * with — this is the cross-process path. Terminal records stay: their card
-     * is still in its result window and must not be wiped early.
+     * Drop every mapping for this (host, sessionId) pair, terminal or not,
+     * leaving other sessions/hosts untouched. Called on a foreground reconnect
+     * that confirms no active round (TURN_NOT_ACTIVE): the card's job is done,
+     * the user is in the app and can see the session. The 1-hour terminal
+     * window is still enforced by [expiresAt] in [latestLiveCard] for the
+     * background case (a push updates the card to terminal while the app is
+     * closed; the user opens it later and the card is still tappable).
      */
-    fun clearNonTerminal(host: String, sessionId: String) {
+    fun clearSession(host: String, sessionId: String) {
         val current = all().toMutableMap()
         val gone = current.entries
-            .filter { it.value.host == host && it.value.sessionId == sessionId && !TERMINAL_STATES.contains(it.value.state) }
+            .filter { it.value.host == host && it.value.sessionId == sessionId }
             .map { it.key }
         if (gone.isEmpty()) return
         gone.forEach { current.remove(it) }
@@ -148,9 +154,12 @@ class FcmRunRefStore(context: Context) {
     fun latestLiveCard(now: Long): Map<String, Any?>? {
         val account = account()
         if (account.isEmpty()) return null
+        // Pick the most-recently-tracked card by write time, not revision:
+        // revision is the Host's per-round counter, independent across
+        // runRefs, so comparing it across sessions is meaningless.
         val best = all().values
             .filter { it.account == account && it.expiresAt > now }
-            .maxByOrNull { it.revision }
+            .maxByOrNull { it.updatedAt }
             ?: return null
         return mapOf(
             "state" to renderWire(best.state),
@@ -195,7 +204,8 @@ class FcmRunRefStore(context: Context) {
                     .put("expiresAt", s.expiresAt)
                     .put("revision", s.revision)
                     .put("state", s.state)
-                    .put("sinceMs", s.sinceMs ?: JSONObject.NULL),
+                    .put("sinceMs", s.sinceMs ?: JSONObject.NULL)
+                    .put("updatedAt", s.updatedAt),
             )
         }
         prefs.edit().putString(K_RUN_REFS, arr.toString()).apply()

@@ -498,11 +498,15 @@ class NotifyChannel {
   /// A sign-out: drop every mapping [account] recorded.
   Future<void> clearRunRefs(String account) => _call('runRefClear', {'account': account});
 
-  /// A reconnect that confirmed no active round for (host, sessionId): drop
-  /// that session's non-terminal mappings. Terminal records stay (their card
-  /// is still in its hour window). This is the cross-process cleanup path —
-  /// after a cold start the in-memory session→runRef index is gone.
-  Future<void> clearNonTerminalRunRefs(String host, String sessionId) =>
+  /// A foreground reconnect that confirmed no active round for
+  /// (host, sessionId): drop every mapping of that session, terminal included.
+  /// The in-app card's job is done — the user is in the app. The 1-hour
+  /// terminal window is still enforced by `expiresAt` for the background case
+  /// (a push updates the card to terminal while the app is closed; the user
+  /// opens it later and the card is still tappable). This is the
+  /// cross-process cleanup path: after a cold start the in-memory
+  /// session→runRef index is gone, so the (host, sessionId) key is used.
+  Future<void> clearSessionRunRefs(String host, String sessionId) =>
       _call('runRefClearSession', {'host': host, 'sessionId': sessionId});
 
   Future<void> _call(String method, [Map<String, Object?>? args]) async {

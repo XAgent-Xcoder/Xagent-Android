@@ -93,12 +93,17 @@ class LiveActivityTrackController extends Notifier<String?> {
     // query *failure* (TrackError) does not clear: we do not know the round's
     // fate.
     if (parsed is! TrackActive) {
+      // No active round (TURN_NOT_ACTIVE). A foreground reconnect confirming
+      // that means the session's card is done — clear every mapping of that
+      // session, terminal included. With the in-memory index, drop the
+      // remembered runRef directly; after a cold start the index is empty, so
+      // fall back to the native (host, sessionId) clear (iOS L8 equivalent).
       final gone = _sessionRunRef.remove(sessionId);
       if (gone != null && gone == state) state = null;
       if (gone != null) {
         unawaited(channel.removeRunRef(gone));
       } else {
-        unawaited(channel.clearNonTerminalRunRefs(hostEncode, sessionId));
+        unawaited(channel.clearSessionRunRefs(hostEncode, sessionId));
       }
       return null;
     }

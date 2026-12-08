@@ -75,7 +75,7 @@ class FakeTrackChannel extends NotifyChannel {
   Future<void> removeRunRef(String runRef) async => removed.add(runRef);
 
   @override
-  Future<void> clearNonTerminalRunRefs(String host, String sessionId) async =>
+  Future<void> clearSessionRunRefs(String host, String sessionId) async =>
       clearedSessions.add((host, sessionId));
 }
 
@@ -158,7 +158,7 @@ void main() {
   test('TURN_NOT_ACTIVE after a cold start clears by (host, sessionId), not a runRef (bug 3)', () async {
     // The process was killed: _sessionRunRef is empty. The reconnect learns the
     // round is over (TURN_NOT_ACTIVE). It must NOT removeRunRef a runRef it
-    // never knew — it must clearNonTerminalRunRefs(host, sessionId) instead.
+    // never knew — it must clearSessionRunRefs(host, sessionId) instead.
     final c = container((_) => const RpcError(DshRemoteException('TURN_NOT_ACTIVE', 'no round')));
     await c.read(liveActivityTrackProvider.notifier).trackFocus(focus('sess-A', title: 'T'));
     final channel = c.read(notifyChannelProvider) as FakeTrackChannel;

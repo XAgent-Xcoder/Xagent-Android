@@ -78,6 +78,10 @@ object FcmPushDecision {
         val revision: Long,
         val state: String = "done",
         val sinceMs: Long? = null,
+        /** Wall-clock when this mapping was last written; used to pick the
+         *  most recently tracked card across sessions (revision is not
+         *  comparable across runRefs). */
+        val updatedAt: Long = 0L,
     )
 
     /**

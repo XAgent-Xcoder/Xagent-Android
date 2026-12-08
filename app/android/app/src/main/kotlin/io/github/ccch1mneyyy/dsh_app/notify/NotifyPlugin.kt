@@ -255,7 +255,7 @@ class NotifyPlugin :
                 val host = call.argument<String>("host")
                 val sessionId = call.argument<String>("sessionId")
                 if (!host.isNullOrEmpty() && !sessionId.isNullOrEmpty()) {
-                    FcmRunRefStore(appContext).clearNonTerminal(host, sessionId)
+                    FcmRunRefStore(appContext).clearSession(host, sessionId)
                     LiveActivity.refresh(appContext)
                 }
                 result.success(null)

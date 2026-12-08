@@ -158,42 +158,42 @@ class FcmRunRefStoreTest {
         }
     }
 
-    @Test fun clearNonTerminalDropsOnlyNonTerminalRecordsForThatPair() {
+    @Test fun clearSessionDropsAllRecordsForThatPairIncludingTerminal() {
         store.setAccount("acc-1")
-        // running on (h, s) → should be dropped
+        // running on (h, s) → dropped
         store.put("r-run", "acc-1", "h", "s", "t", 9_000L, 1L, "running", 1_000L)
-        // done on (h, s) → terminal, should stay
+        // done on (h, s) → terminal, also dropped on foreground clear
         store.put("r-done", "acc-1", "h", "s", "t", 9_000L, 2L, "done", 2_000L)
-        // running on (h, s2) → different session, should stay
+        // running on (h, s2) → different session, stays
         store.put("r-s2", "acc-1", "h", "s2", "t", 9_000L, 3L, "running", 3_000L)
-        // running on (h2, s) → different host, should stay
+        // running on (h2, s) → different host, stays
         store.put("r-h2", "acc-1", "h2", "s", "t", 9_000L, 4L, "running", 4_000L)
 
-        store.clearNonTerminal("h", "s")
+        store.clearSession("h", "s")
 
         assertNull("running (h,s) should be dropped", store.stored("r-run"))
-        assertNotNull("done (h,s) is terminal, should stay", store.stored("r-done"))
+        assertNull("done (h,s) is terminal but foreground clear drops it too", store.stored("r-done"))
         assertNotNull("running (h,s2) is a different session, should stay", store.stored("r-s2"))
         assertNotNull("running (h2,s) is a different host, should stay", store.stored("r-h2"))
     }
 
-    @Test fun clearNonTerminalDropsWaitingStatesToo() {
+    @Test fun clearSessionDropsWaitingAndTerminalStates() {
         store.setAccount("acc-1")
         store.put("r-wa", "acc-1", "h", "s", "t", 9_000L, 1L, "waiting_approval", 1_000L)
         store.put("r-wi", "acc-1", "h", "s", "t", 9_000L, 2L, "waiting_input", 2_000L)
         store.put("r-stop", "acc-1", "h", "s", "t", 9_000L, 3L, "stopped", 3_000L)
 
-        store.clearNonTerminal("h", "s")
+        store.clearSession("h", "s")
 
         assertNull("waiting_approval should be dropped", store.stored("r-wa"))
         assertNull("waiting_input should be dropped", store.stored("r-wi"))
-        assertNotNull("stopped is terminal, should stay", store.stored("r-stop"))
+        assertNull("stopped is terminal but foreground clear drops it too", store.stored("r-stop"))
     }
 
-    @Test fun clearNonTerminalNoOpWhenNothingMatches() {
+    @Test fun clearSessionNoOpWhenNothingMatches() {
         store.setAccount("acc-1")
         store.put("r-1", "acc-1", "h", "s", "t", 9_000L, 1L, "running", 1_000L)
-        store.clearNonTerminal("h", "s-other")
+        store.clearSession("h", "s-other")
         assertNotNull("a different session must not be touched", store.stored("r-1"))
     }
 

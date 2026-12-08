@@ -1,5 +1,6 @@
 package io.github.ccch1mneyyy.dsh_app.notify
 
+import android.app.ActivityManager
 import android.content.Context
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
@@ -42,7 +43,11 @@ class FcmPushService : FirebaseMessagingService() {
         if (verdict is FcmPushDecision.Verdict.Accept) {
             // Rebuild the 3083 card (no keep-alive service, see the class doc).
             LiveActivity.refresh(ctx)
-            if (verdict.alert) alertHeadsUp(ctx, verdict)
+            // Foreground (iOS N4 / Android equivalent): the app is showing the
+            // session, its UI already renders the alert inline; a loud heads-up
+            // would be a double notification. Suppress it when the app is
+            // foreground; the card still updates silently.
+            if (verdict.alert && !isAppForeground(ctx)) alertHeadsUp(ctx, verdict)
         }
     }
 
@@ -83,6 +88,19 @@ class FcmPushService : FirebaseMessagingService() {
      * 3083 card update — that is the "the round needs you, or it finished" signal.
      * The card itself is the live activity; this is its sound.
      */
+    /** True while the app process is foreground or visible — used to suppress
+     *  the heads-up banner when the user is already watching the session. */
+    internal fun isAppForeground(ctx: Context): Boolean {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        for (p in am.runningAppProcesses) {
+            if (p.processName == ctx.packageName) {
+                return p.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
+                       p.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+            }
+        }
+        return false
+    }
+
     private fun alertHeadsUp(ctx: Context, v: FcmPushDecision.Verdict.Accept) {
         ChatNotifier(ctx).show(
             ChatNotifier.Post(
