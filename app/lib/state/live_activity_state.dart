@@ -44,10 +44,16 @@ final liveActivityProvider = Provider<LiveActivity?>((ref) {
 /// activity and the pet whose pictures it uses.
 final livePushProvider = Provider<LivePush>((ref) {
   final enabled = ref.watch(notifyPrefsProvider.select((p) => p.enabled && p.live));
+  // Android's island is the 7-state task card (brand X) and the native phone
+  // control; the 4-state pet mood is a legacy parallel source that fights the
+  // card in the same notification slot (a green-X pet island popping up the
+  // moment the task card is null, with no L8 viewed-dismissal). OHOS's island
+  // reads the `activity` field only — it keeps the pet mood.
+  final androidOnly = ref.watch(operatingSystemProvider) == 'android';
   return LivePush(
     enabled: enabled,
     packId: ref.watch(petStateProvider.select((s) => s.packId == noPetId ? null : s.packId)),
-    activity: enabled ? ref.watch(liveActivityProvider) : null,
+    activity: enabled && !androidOnly ? ref.watch(liveActivityProvider) : null,
     taskCard: enabled ? ref.watch(taskCardProvider) : null,
   );
 });
@@ -88,10 +94,40 @@ final liveActivityBridgeProvider = Provider<void>((ref) {
   // Leaving the session (focus → null) does not stop the track: the round
   // is still running on the host, and the mapping must persist so an
   // offline push finds it.
-  ref.listen(petFocusProvider, (previous, next) {
-    if (next == null || next.host.isLocal) return;
+  ref.listen(petFocusProvider, (previous, next) async {
+    if (next == null) return;
+    // L8 cold start (bug 2, path 2): the process was killed while a terminal
+    // card was live. The native store holds it, but Dart's owner is empty, so
+    // the `dropped` path above (previous.taskCard != null) never fires. When
+    // the person opens that session the island's `apply()` reads the store and
+    // rebuilds the done card, which sticks because the reducer never adopts a
+    // card with no run and no owner. Clear the viewed session's store mapping
+    // now: `clearSession` drops every record for the (host, sessionId) pair.
+    // A running session has a live owner (card non-null) so it is never
+    // cleared here; a not-yet-adopted running one is cleared, then immediately
+    // re-put by `trackFocus` below — the `await` guarantees that order, so the
+    // running card keeps its mapping for an offline push.
+    final card = ref.read(taskCardProvider);
+    if (card == null) {
+      await ref.read(notifyChannelProvider).clearSessionRunRefs(next.host.encode(), next.sessionId);
+    }
+    if (next.host.isLocal) return;
     unawaited(ref.read(liveActivityTrackProvider.notifier).trackFocus(next));
   }, fireImmediately: true);
+  // Returning to the foreground while staying on the same session does not
+  // change `petFocusProvider`. If a background FCM push left a finished card in
+  // the native store while Dart's taskCard is null, clear it now on resume.
+  ref.listen(appForegroundProvider, (_, foreground) async {
+    if (!foreground) return;
+    final focus = ref.read(petFocusProvider);
+    if (focus == null) return;
+    final card = ref.read(taskCardProvider);
+    if (card == null) {
+      await ref.read(notifyChannelProvider).clearSessionRunRefs(focus.host.encode(), focus.sessionId);
+    }
+    if (focus.host.isLocal) return;
+    unawaited(ref.read(liveActivityTrackProvider.notifier).trackFocus(focus));
+  });
   // A connection that is ready *after* the page opened (a cold start that
   // renders the cached screen instantly, the tunnel not yet up) re-fires the
   // track: the first call exited early on a null carrier. A reconnect likewise

@@ -517,14 +517,14 @@ class DrawerScope {
 /// The relative disk path for the drawer list document: the account + host scope
 /// matches the conversation snapshot cache (so a sign-out's `clearAccount` drops
 /// both) and a per-workspace file keeps 「all」 and each selected workspace apart.
-String _drawerDiskPath(Ref ref, ReadListKey key) {
+String _drawerDiskPath(Ref ref, String workspaceKey) {
   final host = ref.read(activeHostProvider);
   final account = ChatSnapshotCache.accountScope(
     host.kind.name,
     relayServerLabel: host.kind == HostKind.relay ? ref.read(relayBackendProvider).serverLabel : null,
   );
   final scope = ChatSnapshotCache.scopeKey(accountScope: account, hostKind: host.kind.name, hostId: host.id);
-  return '$scope/drawer-${key.workspace}.json';
+  return '$scope/drawer-$workspaceKey.json';
 }
 
 /// The drawer's last confirmed session list read from disk, so a cold start or a
@@ -532,14 +532,22 @@ String _drawerDiskPath(Ref ref, ReadListKey key) {
 /// every offline build (autoDispose): while the drawer is online nothing watches
 /// it, so it is torn down and the next offline pass re-loads the freshest file.
 final persistedDrawerListProvider = FutureProvider.autoDispose<CachedSessions?>((ref) async {
-  final identity = ref.watch(readListIdentityProvider);
+  final host = ref.watch(activeHostProvider);
   final prefs = ref.watch(workspacePrefsProvider);
-  if (identity == null || !prefs.loaded) return null;
-  final key = readListKey(identity, ReadListKind.sessions, prefs.selected == null ? 'all' : 'workspace:${prefs.selected}');
-  if (key == null) return null;
+  if (!prefs.loaded) return null;
+  // Do not gate disk fallback on `readListIdentityProvider`: during reconnect
+  // or cold start `relayAccountProvider` may be loading or `listHosts()` may
+  // fail, which turns identity null right when the cached list is needed most.
+  // Only block when a relay account is explicitly known to be signed out.
+  if (host.kind == HostKind.relay) {
+    ref.watch(relayBackendProvider);
+    final account = ref.watch(relayAccountProvider).value;
+    if (account != null && account.user == null && !account.loggingIn) return null;
+  }
+  final workspaceKey = prefs.selected == null ? 'all' : 'workspace:${prefs.selected}';
   final doc = await ref
       .watch(chatSnapshotCacheProvider.future)
-      .then((c) => c.loadRaw(_drawerDiskPath(ref, key)));
+      .then((c) => c.loadRaw(_drawerDiskPath(ref, workspaceKey)));
   return doc == null ? null : CachedSessions.fromJson(doc);
 });
 
@@ -662,7 +670,9 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
     // the live list replacing it once it loads).
     if (put && key != null) {
       final doc = projected.toJson();
-      unawaited(ref.read(chatSnapshotCacheProvider.future).then((c) => c.saveRaw(_drawerDiskPath(ref, key), doc)).catchError((Object _) {}));
+      unawaited(
+        ref.read(chatSnapshotCacheProvider.future).then((c) => c.saveRaw(_drawerDiskPath(ref, key.workspace), doc)).catchError((Object _) {}),
+      );
     }
   }
   return result;

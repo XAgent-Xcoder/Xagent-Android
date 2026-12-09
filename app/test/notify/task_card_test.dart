@@ -288,5 +288,42 @@ void main() {
       final o2 = step(o, now: _t.add(const Duration(seconds: 10)));
       expect(o2.card?.state, TaskState.running);
     });
+
+    // ── The stuck-running card (bugs 2 & 3) ───────────────────────────────
+    // The round runs on the tracked session, then the page reports it stopped
+    // (focus non-running) but the host's run list already dropped it and no
+    // terminal outcome landed (the page was not on screen to capture the
+    // done/failed alert, or the round ended in a signal gap). The card must
+    // become `ended` (a terminal, bound by the 1-hour result window) — never
+    // a stuck `running` that the native store keeps rebuilding for an hour.
+
+    test('a tracked session the page reports stopped, with no run and no outcome, is ended not stuck running (bug 3)', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      expect(o1.card?.state, TaskState.running);
+      // The page now reports the session stopped; the host run is gone.
+      final o2 = step(o1, focus: _focus(_h1, 's1', running: false));
+      expect(o2.card?.state, TaskState.ended, reason: 'a stopped tracked session without a result is ended, never a stuck running');
+      expect(o2.card?.isTerminal, isTrue);
+    });
+
+    test('viewing the ended session dismisses the card so the native store clears (bug 2)', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o1, focus: _focus(_h1, 's1', running: false));
+      expect(o2.card?.state, TaskState.ended);
+      // The person is foregrounded on exactly that session: the app shows the
+      // result inline, so the island only repeats it. The card drops, which is
+      // what triggers the native clearSessionRunRefs (previous card != null,
+      // next card == null).
+      final o3 = step(o2, viewed: true, focus: _focus(_h1, 's1', running: false));
+      expect(o3.card, isNull, reason: 'viewing the ended session inline dismisses the card');
+    });
+
+    test('a live host run on the stopped session supersedes the ended (still running on the host)', () {
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      // The host still lists the run, but the page lags and reports it stopped:
+      // the host run wins, the card stays running (it truly is).
+      final o2 = step(o1, runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1', running: false));
+      expect(o2.card?.state, TaskState.running, reason: 'a live host run supersedes a stale stopped page signal');
+    });
   });
 }

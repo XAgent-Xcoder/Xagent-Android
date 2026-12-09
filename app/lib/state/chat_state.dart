@@ -921,6 +921,17 @@ class ChatController extends Notifier<ChatState> {
         .listen(
           (event) {
             if (!current()) return;
+            // A keep-alive session (a running conversation opened from the
+            // list) retains this watch subscription but never rebuilds, so the
+            // `_mirrorConnection` that runs at the start of `_listen` is
+            // skipped on a reconnect. Its header state comes from
+            // `transcript.connectionState`, written only by
+            // `ConnectionStateEvent` — a non-replay broadcast this watch never
+            // re-sees after the mux was already up. Re-mirror the live mux state
+            // on every event; a no-op in steady state, and a `reconnecting` left
+            // over from before the reconnect clears the moment the re-opened
+            // follow delivers its snapshot (bug 4).
+            _mirrorConnection(client);
             if (event is SessionErrorEvent) {
               // Remote hosts have no local engine log in the diagnostics ZIP.
               appErrorLog.record(AppErrorSource.session, event.message, StackTrace.empty);

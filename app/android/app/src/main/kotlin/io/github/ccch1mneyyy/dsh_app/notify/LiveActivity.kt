@@ -120,6 +120,26 @@ object LiveActivity {
         }
     }
 
+    /**
+     * An offline FCM push updated [FcmRunRefStore] with a newer state for
+     * ([host], [sessionId]). While the process is still alive in background,
+     * the in-memory [taskCard] still holds the pre-background state (e.g.
+     * `running`), which would mask the store in [apply] and leave the island
+     * stuck. Drop the stale in-memory card for that session (and reset [shown]
+     * so the rebuilt card always posts) before refreshing.
+     */
+    fun onOfflinePush(context: Context, host: String, sessionId: String) {
+        val ctx = attach(context)
+        handler.post {
+            val current = taskCard
+            if (current != null && current.host == host && current.sessionId == sessionId) {
+                taskCard = null
+            }
+            shown = null
+            refresh(ctx)
+        }
+    }
+
     /** Something it shows changed: post the latest within [MIN_GAP_MS] of the last post. Any thread. */
     fun refresh(context: Context) {
         attach(context)
@@ -286,11 +306,12 @@ object LiveActivity {
             .setColor(color)
             .setContentTitle(c.title)
             .setContentText(c.text.ifEmpty { null })
-            // A round still going is ongoing (the keep-alive and LiveTaskService rely on it);
-            // a finished one is dismissible — the person swipes it away the moment they've seen
-            // it, not a locked card they must open the session to clear. The 1-hour result
-            // window (setTimeoutAfter below) still keeps it tappable for those who don't.
-            .setOngoing(!c.ending)
+            // Keep `ongoing = true` for promoted Live Updates / island states
+            // including terminal states (done/failed/stopped/ended), so the
+            // island updates into the finished state instead of being demoted
+            // off the island. Viewing the session clears the store and cancels
+            // the card; `setTimeoutAfter` bounds it to 1 hour otherwise.
+            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(if (c.busy) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

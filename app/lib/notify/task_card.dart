@@ -239,12 +239,27 @@ TaskCardOwner reduceTaskCard({
       myRun != null ||
       (!endedUnknown && focus != null && focus.running && focus.isOf(targetHost, targetSession));
 
+  // The mirror of the just-sent guard: the page reports the tracked session
+  // *stopped* (a non-running focus on it), the host has no run for it, and no
+  // request waits on it — positive evidence the round has ended. A result may
+  // still be out (the page was not on screen to capture the alert, or the round
+  // ended in a signal gap). Without this it reads as `null` and the signal-gap
+  // branch below keeps a stuck `running` card the native store rebuilds for an
+  // hour (bugs 2 & 3); with it the card is `ended`, terminal, bounded by the
+  // 1-hour window and dismissible on view (L8).
+  final pageStopped = focus != null && !focus.running && focus.isOf(targetHost, targetSession);
+
   // A live run supersedes any outcome of the same session, so a late done for
   // round A cannot repaint the running card for round B. The card's turn key
   // then re-derives from the running session on the next call.
   final effective = running ? null : outcome;
 
-  final state = taskStateOf(running: running, pending: openReq, outcome: effective, endedUnknown: endedUnknown);
+  final state = taskStateOf(
+    running: running,
+    pending: openReq,
+    outcome: effective,
+    endedUnknown: endedUnknown || (pageStopped && myRun == null && openReq == null),
+  );
   if (state == null) {
     // Signal gap: the tracked round is idle but no terminal arrived. The card
     // persists — backgrounding, lock screen, and brief signal absence do not

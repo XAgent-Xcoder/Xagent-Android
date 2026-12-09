@@ -42,7 +42,9 @@ class FcmPushService : FirebaseMessagingService() {
         val verdict = handle(ctx, payload, store, store.account(), System.currentTimeMillis())
         if (verdict is FcmPushDecision.Verdict.Accept) {
             // Rebuild the 3083 card (no keep-alive service, see the class doc).
-            LiveActivity.refresh(ctx)
+            // Clear any stale in-memory taskCard for this session so apply()
+            // picks up the newer state we just persisted to FcmRunRefStore.
+            LiveActivity.onOfflinePush(ctx, verdict.host, verdict.sessionId)
             // Foreground (iOS N4 / Android equivalent): the app is showing the
             // session, its UI already renders the alert inline; a loud heads-up
             // would be a double notification. Suppress it when the app is

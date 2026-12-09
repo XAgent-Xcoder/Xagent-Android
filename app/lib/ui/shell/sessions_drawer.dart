@@ -470,7 +470,10 @@ class _SessionList extends ConsumerWidget {
     // arrived (rather than flash every conversation).
     final scope = ref.watch(drawerScopeProvider);
     if (scope == null) {
-      if (ref.watch(readListLiveConnectionProvider) == null && !sessions.isLoading) return const _EmptyState();
+      final diskLoading = ref.watch(persistedDrawerListProvider).isLoading;
+      if (ref.watch(readListLiveConnectionProvider) == null && !sessions.isLoading && !diskLoading) {
+        return const _EmptyState();
+      }
       if (sessions.hasError) {
         return _Centered(
           child: EmptyView(
