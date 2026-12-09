@@ -157,10 +157,17 @@ TaskState? taskStateOf({
 /// green (spec §5 case 5, Review Focus).
 @immutable
 class TaskCardOwner {
-  const TaskCardOwner({this.card, this.turn});
+  const TaskCardOwner({this.card, this.turn, this.born});
 
   final TaskCard? card;
   final String? turn;
+
+  /// When this tracked card was first adopted (wall clock). An owner the
+  /// round has been in a signal gap since is expired by [born], not by
+  /// `card.since`: a remote running card built from the page's focus has no
+  /// host run and therefore `since == null`, which would defeat a since-based
+  /// window forever. Carried across a sticky owner that returns unchanged.
+  final DateTime? born;
 }
 
 /// Evaluate the global signals against the current [owner], returning the
@@ -191,6 +198,11 @@ TaskCardOwner reduceTaskCard({
   required String publicText,
   String? Function(HostRef, String)? sourceOf,
   bool endedUnknown = false,
+  /// The person is looking at the chat page of a session, foreground
+  /// (docs/design pets §2.7 `viewed`): the page is live evidence for the
+  /// session on screen.
+  bool viewed = false,
+  DateTime? now,
 }) {
   // Resolve the sticky target.
   HostRef? targetHost = owner.card != null ? HostRef.decode(owner.card!.host) : null;
@@ -239,14 +251,48 @@ TaskCardOwner reduceTaskCard({
     // untrack (spec §1).
     final last = owner.card;
     if (last != null && last.host == targetHost.encode() && last.sessionId == targetSession) {
+      // L8 (iOS 台账): the person is on screen, looking at exactly this
+      // session, and the tracked card is *terminal* — the app shows that
+      // result inline in the chat, so the island repeats it. Discard a
+      // terminal card only: looking at a running card keeps the round visible
+      // (iOS L8 semantics — 「非终态（还在跑）的卡不动」).
+      if (viewed && focus != null && focus.isOf(targetHost, targetSession) && last.state.isTerminal) {
+        return const TaskCardOwner();
+      }
+      // L7 (iOS 台账, Android 有界化): a running card that never saw a
+      // terminal — backgrounded mid-turn, a process kill, a drop with no
+      // follow reconnect — sticks otherwise. iOS leans on the system's 4-hour
+      // cap; Android bounds it here to the same 1-hour result window a
+      // terminal card gets: after an hour with no run, no request, no result,
+      // no signal, the running card is stale, not a task. Expire by the
+      // OWNER's birth (now), not `last.since`: a remote running card built
+      // from the page's focus has no host run and therefore `since == null`,
+      // which would defeat a since-based window forever.
+      if (last.state == TaskState.running && now != null &&
+          now.difference(owner.born ?? now) >= const Duration(hours: 1)) {
+        return const TaskCardOwner();
+      }
       return owner;
     }
+    return const TaskCardOwner();
+  }
+
+  // The card's state is terminal and the person is looking at exactly this
+  // session: the app shows the result inline — the island would only repeat
+  // it (L8). Discard on the way out, not just in the signal-gap branch above,
+  // where a directly-derived terminal (a pending outcome, a redelivered
+  // result) is built fresh and would never hit that branch's sticky check.
+  if (state.isTerminal && viewed && focus != null && focus.isOf(targetHost, targetSession)) {
     return const TaskCardOwner();
   }
 
   final turnKey = effective?.turn?.toString() ?? 'live:$targetSession';
   return TaskCardOwner(
     turn: turnKey,
+    // A fresh adoption stamps its birth; a card that already exists (the
+    // sticky return path, or a re-derivation of the same round) keeps it —
+    // the birth is the L7 orphan window's clock.
+    born: owner.card != null ? (owner.born ?? now) : now,
     card: TaskCard(
       state: state,
       host: targetHost.encode(),

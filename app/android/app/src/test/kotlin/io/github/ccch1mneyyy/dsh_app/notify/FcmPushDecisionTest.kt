@@ -57,13 +57,42 @@ class FcmPushDecisionTest {
         assertFalse(verdict.alert)
     }
 
-    @Test fun revisionNotStrictlyNewerIsStale() {
-        // Equal to the stored revision.
-        FcmPushDecision.decide(payload(revision = "4"), stored, "acc-1", now = 1_000L)
-            .let { assertTrue(it is FcmPushDecision.Verdict.Stale) }
+    @Test fun anOlderRevisionIsStaleAnEqualOneIsNot() {
+        // Equal to the stored revision: the Host bumps the revision per ROUND,
+        // not per state change — trackFocus stored running at N, the Server's
+        // approval push is waiting_approval at the SAME N. That is the same
+        // round, not a stale one: it must be accepted.
+        val running = FcmPushDecision.Stored(
+            account = "acc-1", host = "relay:mac", sessionId = "s-123", title = "t",
+            expiresAt = 2_000L, revision = 4L, state = "running",
+        )
+        FcmPushDecision.decide(payload(revision = "4", state = "waiting_approval"), running, "acc-1", now = 1_000L)
+            .let { assertTrue(it is FcmPushDecision.Verdict.Accept) }
         // Older.
         FcmPushDecision.decide(payload(revision = "3"), stored, "acc-1", now = 1_000L)
             .let { it as FcmPushDecision.Verdict.Stale; assertEquals(3L, it.payloadRevision); assertEquals(4L, it.storedRevision) }
+    }
+
+    @Test fun equalRevisionMayOnlyAdvanceWithinARound() {
+        // Same revision N, a lower-ranked state than what is stored (done, rank 2):
+        // a redelivered or out-of-order running/waiting must not repaint a terminal
+        // card — it is treated as stale, not accepted.
+        FcmPushDecision.decide(payload(revision = "4", state = "running"), stored, "acc-1", now = 1_000L)
+            .let { assertTrue("a lower state at the same revision must not advance", it is FcmPushDecision.Verdict.Stale) }
+        // A higher-ranked state at the same revision (running → done) advances and alerts.
+        val running = FcmPushDecision.Stored(
+            account = "acc-1", host = "relay:mac", sessionId = "s-123", title = "t",
+            expiresAt = 2_000L, revision = 4L, state = "running",
+        )
+        FcmPushDecision.decide(payload(revision = "4", state = "done", alert = "1"), running, "acc-1", now = 1_000L)
+            .let { it as FcmPushDecision.Verdict.Accept; assertTrue(it.alert) }
+    }
+
+    @Test fun equalRevisionDuplicateSuppressesTheAlert() {
+        // The same state pushed twice at the same revision (an FCM redelivery):
+        // the second is not a new state, so it must not re-alert.
+        FcmPushDecision.decide(payload(revision = "4", state = "done", alert = "1"), stored, "acc-1", now = 1_000L)
+            .let { it as FcmPushDecision.Verdict.Accept; assertFalse("a duplicate done at the same revision must not re-alert", it.alert) }
     }
 
     @Test fun expiredIsDropped() {

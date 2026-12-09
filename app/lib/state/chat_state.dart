@@ -786,6 +786,22 @@ class ChatController extends Notifier<ChatState> {
     clockSkew: _skew ?? Duration.zero,
   );
 
+  /// The header's connection state comes from `transcript.connectionState`,
+  /// which is only written by `ConnectionStateEvent`. That event rides the
+  /// mux's NON-REPLAY broadcast stream, so a watch that attaches after the
+  /// mux is already connected never sees the `connected` event — it keeps the
+  /// state from when the page opened (`reconnecting`), and the header shows
+  /// 「重新连接中」 forever while the turn streams fine below it. Mirror the
+  /// mux's live state (a synchronous getter, authoritative regardless of when
+  /// we subscribed) into the transcript on every attach.
+  void _mirrorConnection(DshClient client) {
+    final live = client.mux.state;
+    if (_transcript.connectionState != live) {
+      _transcript.apply(ConnectionStateEvent(live));
+      _schedule();
+    }
+  }
+
   void _markSyncing({SessionFollowEpoch? epoch, bool building = false}) {
     _followEpoch?.retire();
     _followEpoch = epoch;
@@ -884,6 +900,11 @@ class ChatController extends Notifier<ChatState> {
     // cards forwarded only by the previous watch and settled while it was away.
     // Retire local cards before replay; consent and in-flight answers stay intact.
     _retireHostRequests();
+    // The watch's `$events` subscription (and our own) is a non-replay
+    // broadcast: a connection that is already up when we subscribe will never
+    // re-announce `connected`. Without this the header's state stays the one
+    // from before the reconnect — 「重新连接中」 while the turn streams fine.
+    _mirrorConnection(client);
     _sub = client
         .watch(
           sessionId,
@@ -966,6 +987,17 @@ class ChatController extends Notifier<ChatState> {
             };
             for (final end in endings) {
               _settleClaims(end);
+              _trackApprovals(end);
+            }
+            // A resync snapshot replays approval activity made before the watch
+            // opened: replay asked (the approvalId→callId bridge) and decided
+            // in log order, so the same local retraction applies (L10/L11).
+            if (event is SessionSnapshotEvent) {
+              final replay = <DshEvent>[
+                ...event.events.whereType<ApprovalAskedEvent>(),
+                ...event.events.whereType<ApprovalDecidedEvent>(),
+              ]..sort((a, b) => (a as SessionLogEvent).seq.compareTo((b as SessionLogEvent).seq));
+              for (final r in replay) _trackApprovals(r);
             }
             if (event is UserMessageEvent) {
               _dropEchoed([event]);
@@ -1099,15 +1131,71 @@ class ChatController extends Notifier<ChatState> {
   /// Auto-allows new approvals in auto mode; forgets answered ones once the
   /// Host withdraws them. Redeliveries (same eventId after a reconnect) are
   /// answered once.
+  /// Forget answered markers; an empty clear is a no-op, not a publish.
+  void _dropAnswered(Iterable<String> ids) {
+    final next = <String>{..._autoAnswered}..removeAll(ids);
+    if (next.length != _autoAnswered.length) _autoAnswered = Set.unmodifiable(next);
+  }
+
+  /// `approval/asked` id → its tool callId, so a later `approval/decided`
+  /// (keyed by the asked id) can be matched to the pending request box the
+  /// person sees (keyed by the callId). Built live and from snapshot replays.
+  final Map<String, String> _approvalIdToCallId = {};
+
   void _trackApprovals(DshEvent event) {
     switch (event) {
       case ApprovalRequestedEvent(:final request) when _autoApprove:
         unawaited(_autoAllow(request));
       case HostRequestCancelledEvent(:final eventId) when _autoAnswered.contains(eventId):
         _autoAnswered = Set.unmodifiable({..._autoAnswered}..remove(eventId));
+      // The session log records `approval/asked` with the same id the Host
+      // later answers in `approval/decided`; the waterfall `approval/request`
+      // the person sees carries a callId, not that id. Build the asked→decided
+      // bridge here so a decision (delivered by any client) can be matched to
+      // the request box it settles.
+      case ApprovalAskedEvent(:final approvalId, :final callId):
+        if (callId != null && callId.isNotEmpty && approvalId.isNotEmpty) {
+          _approvalIdToCallId[approvalId] = callId;
+        }
+      // L10/L11 (iOS ledger): the Host does not broadcast a `cancel` to the
+      // other client when an approval is answered there (the answering client
+      // clears its own box; the other keeps it). But the decision is written
+      // to the session log the moment it is made, so it reaches every follow:
+      // an ApprovalDecidedEvent names the approvalId the person answered —
+      // translate it to the callId and retract exactly that box (a parallel
+      // tool batch may hold more than one; the rest stay). A TurnEndedEvent
+      // proves every request the turn was waiting on is resolved: clear what
+      // remains (questions have no decided event in the log). Retract the
+      // transcript, the mux's pending request (else the sidebar's 待确认 and
+      // its notification linger and re-prompt on the next open), and the
+      // auto-answer marker.
+      case ApprovalDecidedEvent(:final approvalId):
+        final callId = _approvalIdToCallId[approvalId];
+        final cleared = <String>{};
+        if (callId != null) {
+          for (final request in _transcript.pendingApprovals.values) {
+            if (request.callId == callId) cleared.add(request.eventId);
+          }
+        }
+        _retractHostRequests(cleared, dropAnswered: true);
+      case TurnEndedEvent():
+        final ids = [..._transcript.pendingApprovals.keys, ..._transcript.pendingQuestions.keys];
+        _retractHostRequests(ids, dropAnswered: true);
       default:
         break;
     }
+  }
+
+  /// Retract [ids] everywhere they are held: the transcript's boxes, the mux's
+  /// pending request (the sidebar's 待确认 and its notification) and, when
+  /// [dropAnswered], the auto-answer marker. An empty [ids] is a no-op.
+  void _retractHostRequests(Iterable<String> ids, {required bool dropAnswered}) {
+    if (ids.isEmpty) return;
+    for (final id in ids) {
+      _transcript.apply(HostRequestCancelledEvent(id));
+      _client?.mux.resolvePendingRequest(id);
+    }
+    if (dropAnswered) _dropAnswered(ids);
   }
 
   Future<void> _autoAllow(ApprovalRequest request) async {

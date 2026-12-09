@@ -53,19 +53,37 @@ class FcmRegistrarImpl implements FcmRegistrar {
   }
 }
 
+/// The serial FCM plan queue. Plans run strictly one after another in the
+/// order they were triggered, so each reads its inputs fresh and no account
+/// change interleaves a token rotation mid-`register`; a later plan never
+/// observes an earlier plan's incomplete write.
+///
+/// [body] must never reject. A body that throws turns [queue] into a rejected
+/// future that no later `.then` ever runs — the P0: at boot the network is not
+/// up, the first register fails, and every rotation and account change after
+/// is skipped. The device never registers and no FCM push can arrive. The
+/// controller's body already guards its `register`/`unregister` calls, so it
+/// swallows failures and the queue stays alive for the next re-plan.
+class FcmPlanQueue {
+  Future<void>? queue;
+
+  void enqueue(Future<void> Function() body) {
+    queue = (queue ?? Future<void>.value()).then((_) => body());
+  }
+
+  Future<void> get pending => queue ?? Future<void>.value();
+}
+
 /// Registers this phone's FCM token for offline push. `build()` runs once; all
+/// inputs are observed, never watched, so the remembered registration
+/// ([Notifier.state]) persists across account switches and prefs changes.
 /// inputs are observed, never watched, so the remembered registration
 /// ([Notifier.state]) persists across account switches and prefs changes.
 class FcmRegisterController extends Notifier<FcmRegistration?> {
   FcmRegistrar? _registrar;
   RelayFcmBackend? _relay;
   String? _lastToken;
-
-  /// Plans run strictly one after another in the order they were triggered, so
-  /// each reads `state` fresh and no account change interleaves a token
-  /// rotation mid-`register`. A later plan never observes an earlier plan's
-  /// incomplete write.
-  Future<void>? _pending;
+  final FcmPlanQueue _queue = FcmPlanQueue();
 
   @override
   FcmRegistration? build() {
@@ -88,14 +106,19 @@ class FcmRegisterController extends Notifier<FcmRegistration?> {
     ref.listen(relayAccountProvider, (_, _) => _schedulePlan());
     // A prefs change re-registers with the same token and account.
     ref.listen(notifyPrefsProvider, (_, _) => _schedulePlan());
+    // A boot with no network fails the first registration (caught by _planBody)
+    // and would otherwise sit unregistered forever — the FCM token is stable,
+    // so no rotation or account change ever re-triggers it. Re-plan when the
+    // app returns to the foreground (the network is likely up by then).
+    ref.listen(appForegroundProvider, (_, foreground) {
+      if (foreground && state == null) _schedulePlan();
+    });
     // The initial registration: run once the token stream emits.
     _schedulePlan();
     return null;
   }
 
-  void _schedulePlan() {
-    _pending = (_pending ?? Future<void>.value()).then((_) => _planBody());
-  }
+  void _schedulePlan() => _queue.enqueue(_planBody);
 
   Future<void> _planBody() async {
     final registrar = _registrar;
@@ -108,7 +131,16 @@ class FcmRegisterController extends Notifier<FcmRegistration?> {
     final account = acct?.user?.id;
     final token = _lastToken;
     String? bearer;
-    if (signedIn && account != null) bearer = await relay.fcmBearer();
+    if (signedIn && account != null) {
+      try {
+        bearer = await relay.fcmBearer();
+      } on Object {
+        // The account's token refresh is not usable right now. A bearer the
+        // plan cannot read is a skip (the comment below); the queue must stay
+        // alive for the next rotation.
+        debugPrint('[fcm-register] bearer read failed; plan skips');
+      }
+    }
     // A bearer that cannot be read right now is a skip, not an error: the next
     // sign-in / token rotation re-plans the registration.
     final p = ref.read(notifyPrefsProvider);
@@ -127,7 +159,15 @@ class FcmRegisterController extends Notifier<FcmRegistration?> {
     for (final op in ops) {
       if (!ref.mounted) break;
       if (op is FcmRegisterOp && bearer != null) {
-        await registrar.register(op, bearer: bearer);
+        try {
+          await registrar.register(op, bearer: bearer);
+        } on Object {
+          // A failed register (the network is not up at boot, the Server is
+          // cold) must not poison the queue: the next token rotation or account
+          // change re-plans the registration.
+          debugPrint('[fcm-register] register ${op.account} failed (network); queue resets');
+          continue;
+        }
         state = FcmRegistration(token: op.token, bearer: bearer, account: op.account, prefsVersion: version);
       } else if (op is FcmUnregisterOp) {
         try {

@@ -119,6 +119,8 @@ void main() {
       Map<String, TurnOutcome> outcomes = const {},
       bool endedUnknown = false,
       String? Function(HostRef, String)? sourceOf,
+      bool viewed = false,
+      DateTime? now,
     }) =>
         reduceTaskCard(
           owner: owner,
@@ -130,6 +132,8 @@ void main() {
           publicText: _pub,
           sourceOf: sourceOf,
           endedUnknown: endedUnknown,
+          viewed: viewed,
+          now: now,
         );
 
     test('adopts a running focus when there is no owner yet', () {
@@ -227,6 +231,62 @@ void main() {
     test('a confirmed end with no result and no run is ended', () {
       final o = step(const TaskCardOwner(), focus: _focus(_h1, 's1'), endedUnknown: true);
       expect(o.card?.state, TaskState.ended);
+    });
+
+    test('L8: a terminal card is discarded the moment the person views its session (iOS ledger L8)', () {
+      // The round ran, then the outcome landed with the focus now idle: the
+      // card is done. The user is foregrounded on exactly that session: the
+      // chat shows the result inline, the island only repeats it.
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o1, outcomes: {'s1': _outcome('completed', 1)}, focus: _focus(_h1, 's1', running: false));
+      expect(o2.card?.state, TaskState.done);
+      final o3 = step(o2, outcomes: {'s1': _outcome('completed', 1)}, viewed: true, focus: _focus(_h1, 's1', running: false));
+      expect(o3.card, isNull, reason: 'viewing the finished session inline dismisses the card');
+    });
+
+    test('L8 boundary: viewing a different idle session keeps the terminal card of another', () {
+      // A running card on s1, its done outcome landed. The user looks at a
+      // *different idle* session: spec §1 says a non-running focus does not
+      // abandon the tracked round, and L8's viewed rule must not discard a
+      // terminal card of a session the person is not looking at.
+      final o1 = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o1, outcomes: {'s1': _outcome('completed', 1)}, focus: _focus(_h1, 's1', running: false));
+      expect(o2.card?.state, TaskState.done);
+      final o3 = step(
+        o2,
+        outcomes: {'s1': _outcome('completed', 1)},
+        viewed: true,
+        focus: _focus(_h1, 'other', running: false),
+      );
+      expect(o3.card?.sessionId, 's1', reason: 'a non-running focus must not abandon the tracked round');
+      expect(o3.card?.state, TaskState.done);
+    });
+
+    test('L8 boundary: viewing a running session does not dismiss its card', () {
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      expect(o.card?.state, TaskState.running);
+      final o2 = step(o, runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'), viewed: true);
+      expect(o2.card?.state, TaskState.running, reason: 'looking at a running card must not hide the running round');
+    });
+
+    test('L7: a running orphan card expires after the 1-hour result window', () {
+      // The app was backgrounded mid-turn; the connection dropped and no
+      // terminal ever landed. The run is gone (no host signal), but the card
+      // still says running. Adopted with a known birth (now), it sticks under
+      // an hour (a signal gap is not a dead task); after one it is discarded.
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'), now: _t);
+      expect(o.card?.state, TaskState.running);
+      expect(o.born, _t);
+      final o2 = step(o, now: _t.add(const Duration(minutes: 59)));
+      expect(o2.card?.state, TaskState.running, reason: 'a 59-minute signal gap keeps the card');
+      final o3 = step(o, now: _t.add(const Duration(minutes: 61)));
+      expect(o3.card, isNull, reason: 'after an hour with no signal the running orphan is stale');
+    });
+
+    test('L7 boundary: a fresh orphan keeps the running card', () {
+      final o = step(const TaskCardOwner(), runs: [_run(_h1, 's1')], focus: _focus(_h1, 's1'));
+      final o2 = step(o, now: _t.add(const Duration(seconds: 10)));
+      expect(o2.card?.state, TaskState.running);
     });
   });
 }

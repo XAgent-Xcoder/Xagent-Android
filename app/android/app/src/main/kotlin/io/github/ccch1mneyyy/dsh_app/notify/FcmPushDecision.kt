@@ -29,6 +29,17 @@ object FcmPushDecision {
         data class Unknown(val raw: String) : State
     }
 
+    /** The one-way progression within a single round (the Host bumps the
+     *  revision per round, so one revision N flows running → waiting →
+     *  terminal). Higher ranks only advance over lower ones; a lower or
+     *  equal rank is a redelivery, never an overwrite. */
+    fun stateRank(state: State): Int = when (state) {
+        is State.Running -> 0
+        is State.WaitingApproval, is State.WaitingInput -> 1
+        is State.Done, is State.Failed, is State.Stopped, is State.Ended -> 2
+        is State.Unknown -> -1
+    }
+
     fun state(raw: String?): State = when (raw) {
         "running" -> State.Running
         "waiting_approval" -> State.WaitingApproval
@@ -108,10 +119,26 @@ object FcmPushDecision {
         // account isolation: a push tracked under another login must not surface here.
         if (stored.account != account) return Verdict.WrongAccount(runRef, stored.account, account)
         if (now >= expiresAt) return Verdict.Expired(runRef, expiresAt, now)
-        // monotonicity: the stored revision is the highest seen while connected.
-        if (revision <= stored.revision) return Verdict.Stale(runRef, revision, stored.revision)
+        // monotonicity: a push STRICTLY older than what is stored is stale.
+        // An equal revision is not stale: the online trackFocus write and the
+        // offline push describe the SAME round — trackFocus records the round
+        // while connected (running, revision N), then the Server pushes the
+        // approval of that same round (waiting_approval, revision N). Treating
+        // the equal revision as stale drops the approval push forever. But
+        // within the SAME revision the state may only advance forward: the
+        // Host bumps the revision per round, so running → waiting_approval →
+        // done are one round at revision N. A redelivered or out-of-order
+        // lower state (done back to running) must not repaint a terminal card,
+        // and an exact duplicate (same state twice) must not re-alert.
+        if (revision < stored.revision) return Verdict.Stale(runRef, revision, stored.revision)
         val sinceMs = payload["sinceMs"]?.toLongOrNull()
-        val alert = payload["alert"] == "1"
+        var alert = payload["alert"] == "1"
+        if (revision == stored.revision) {
+            val rank = stateRank(state)
+            val storedRank = stateRank(state(stored.state))
+            if (rank < storedRank) return Verdict.Stale(runRef, revision, stored.revision)
+            if (rank == storedRank) alert = false // duplicate delivery of the same state
+        }
         return Verdict.Accept(
             state = state,
             account = account,

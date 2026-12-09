@@ -130,6 +130,28 @@ class FcmRunRefStoreTest {
         assertEquals("ended", store.latestLiveCard(now = 3_000L)!!["state"])
     }
 
+    @Test fun equalRevisionAdvancesStateWithinARound() {
+        // The Host bumps the revision per ROUND, not per state change. One
+        // round flows running → waiting_approval → done all at revision N.
+        // trackFocus records running while connected, then the approval push
+        // (same N) must advance the card's state — not be a no-op, else the
+        // offline approval is never rendered.
+        store.setAccount("acc-1")
+        // `latestLiveCard` returns Map<String, Any?>, so ["state"] is Any? and
+        // read as a non-null String before asserting (JUnit 4's three-arg
+        // assertEquals takes the message FIRST, not last — a two-arg call is
+        // unambiguous and prints expected/actual on failure).
+        store.put("r-eq", "acc-1", "h", "s", "t", 9_000L, 7L, "running", 1_000L)
+        assertEquals("running", store.latestLiveCard(now = 3_000L)!!["state"] as String)
+        // Equal revision: the approval must advance the running card's state
+        // (not be a no-op, else the offline approval is never rendered).
+        store.put("r-eq", "acc-1", "h", "s", "t", 9_000L, 7L, "waiting_approval", 2_000L)
+        assertEquals("waitingApproval", store.latestLiveCard(now = 3_000L)!!["state"] as String)
+        // A strictly older revision is still a no-op (the high-water mark).
+        store.put("r-eq", "acc-1", "h", "s", "t", 9_000L, 6L, "done", 3_000L)
+        assertEquals("waitingApproval", store.latestLiveCard(now = 3_000L)!!["state"] as String)
+    }
+
     @Test fun theOfflineCardSurvivesTheJoinIntoFromMapForAllSevenStates() {
         // The real bug lived at this join: the store handed back the data wire
         // (waiting_approval) but fromMap/Kind.parse only matched the render
@@ -147,7 +169,8 @@ class FcmRunRefStoreTest {
             "ended" to LiveContent.Kind.ENDED,
         )
         // Each state uses a strictly increasing revision so the store advances
-        // (a put at an equal or lower revision is a no-op high-water check).
+        // (a put at a STRICTLY lower revision is the no-op high-water check;
+        // an equal revision advances the state — see equalRevisionAdvancesState).
         expected.forEachIndexed { i, (data, want) ->
             store.put("r-1", "acc-1", "h", "s", "t", 9_000L, (i + 1).toLong(), data, 1_000L)
             val card = store.latestLiveCard(now = 3_000L)

@@ -62,9 +62,13 @@ class FcmRunRefStore(context: Context) {
 
     /**
      * Record or advance the mapping for [runRef]. [revision] must be the
-     * round's own revision; a revision no greater than the stored one is
+     * round's own revision; a revision STRICTLY older than the stored one is
      * dropped whole — it never lowers the high-water mark nor overwrites the
-     * newer state with a stale one. Returns the value now stored.
+     * newer state with a stale one. An equal revision advances the state:
+     * the Host bumps the revision per round, not per state change, so one
+     * round flows running → waiting_approval → done all at revision N, and
+     * only accepting the equal revision lets the card's state follow the
+     * round. Returns the value now stored.
      */
     fun put(
         runRef: String,
@@ -80,7 +84,7 @@ class FcmRunRefStore(context: Context) {
     ): FcmPushDecision.Stored {
         val current = all().toMutableMap()
         val existing = current[runRef]
-        if (existing != null && revision <= existing.revision) return existing
+        if (existing != null && revision < existing.revision) return existing
         // Strictly increasing write time, even for two puts in the same
         // millisecond: latestLiveCard picks the max, and a tie would let the
         // older record win. Monotonicity also survives a clock step back.

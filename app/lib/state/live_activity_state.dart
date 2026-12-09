@@ -61,9 +61,24 @@ final liveActivityBridgeProvider = Provider<void>((ref) {
     final channel = ref.read(notifyChannelProvider);
     ref.onDispose(() => unawaited(channel.live(const LivePush(enabled: false))));
   }
-  ref.listen<LivePush>(livePushProvider, (previous, next) {
+  ref.listen<LivePush>(livePushProvider, (previous, next) async {
     if (previous == next) return;
-    unawaited(ref.read(notifyChannelProvider).live(next));
+    final channel = ref.read(notifyChannelProvider);
+    // L8/L7: the tracked card was dropped (the person viewed the finished
+    // session inline, or a running orphan expired after its 1-hour window).
+    // The native FcmRunRefStore must lose its mapping BEFORE `live(null)`
+    // reaches LiveActivity.apply(): apply() cannot tell a Dart "dismiss" from
+    // a cold-start "first empty frame", so it reads the store and would rebuild
+    // the card from it. This is the half of the dismiss the reducer alone does
+    // not own. The card's host/session are the native (host, sessionId) key —
+    // its `turn` is a turn number (`1`, `2`), never the stored runRef. The
+    // await serializes the clear ahead of the live push; a new card (next.taskCard
+    // non-null) is a different round and must not be cleared.
+    final dropped = previous?.taskCard;
+    if (dropped != null && next.taskCard == null) {
+      await channel.clearSessionRunRefs(dropped.host, dropped.sessionId);
+    }
+    unawaited(channel.live(next));
   }, fireImmediately: true);
   // Remote `liveActivity/track` (docs/design §4.2): every time the page
   // opens a remote DSH / Claude Code / Codex session, ask the Host for the
@@ -165,6 +180,12 @@ class TaskCardOwnerController extends Notifier<TaskCardOwner> {
       },
       publicText: appL10n.taskPublic,
       endedUnknown: endedUnknown,
+      // L8/L7 (iOS ledger): the page on screen is live evidence — a tracked
+      // card with no run, no request and no result gets discarded when the
+      // person is looking at exactly that session, and a running orphan
+      // expires after the 1-hour result window (now: the pet clock).
+      viewed: signals.viewed,
+      now: ref.read(petClockProvider)(),
     );
     return _owner;
   }

@@ -286,7 +286,11 @@ object LiveActivity {
             .setColor(color)
             .setContentTitle(c.title)
             .setContentText(c.text.ifEmpty { null })
-            .setOngoing(true)
+            // A round still going is ongoing (the keep-alive and LiveTaskService rely on it);
+            // a finished one is dismissible — the person swipes it away the moment they've seen
+            // it, not a locked card they must open the session to clear. The 1-hour result
+            // window (setTimeoutAfter below) still keeps it tappable for those who don't.
+            .setOngoing(!c.ending)
             .setOnlyAlertOnce(true)
             .setCategory(if (c.busy) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

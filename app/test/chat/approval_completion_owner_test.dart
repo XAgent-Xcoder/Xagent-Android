@@ -38,6 +38,28 @@ class _Peer {
   final answers = <Map<String, Object?>>[];
   int follows = 0;
   bool failApproval = false;
+  FakeMuxSocket? followSocket;
+  String? followId;
+  // The snapshot is syncSnapshot(1) → cursor 0, so the first live follow event
+  // must be seq 1, then strictly increasing (a gap would force a resync).
+  int _nextFollowSeq = 1;
+
+  /// Deliver a follow-stream item (a session log event the host wrote to the
+  /// session, replayed to this client's open follow). Used for turn/end,
+  /// approval/asked (the id→callId bridge) and approval/decided.
+  void followEvent(String type, int turn, {Map<String, Object?> data = const {}}) {
+    if (followSocket == null || followId == null) return;
+    final seq = _nextFollowSeq++;
+    followSocket!.item(followId!, {
+      'type': 'event',
+      'event': {
+        'type': type,
+        'seq': seq,
+        'time': 1792700000000 + seq,
+        'data': {'turn': turn, if (type == 'turn/end') 'reason': 'completed', ...data},
+      },
+    });
+  }
 
   static Future<_Peer> start(String label) async {
     final host = await FakeDsh.start();
@@ -64,6 +86,8 @@ class _Peer {
     host.onOpen = (socket, id, endpoint, _) {
       if (endpoint != 'session/follow') throw StateError(endpoint);
       peer.follows++;
+      peer.followSocket = socket;
+      peer.followId = id;
       final snapshot = syncSnapshot(1);
       socket.item(id, {
         ...snapshot,
@@ -74,17 +98,29 @@ class _Peer {
     return peer;
   }
 
-  void ask(String id, {String suffix = ''}) => host.sockets.last.event({
-    'type': 'waterfall',
-    'event': 'approval/request',
-    'eventId': id,
-    'agentId': 'S',
-    'request': {
-      'toolName': 'bash',
-      'callId': '$label-call-$id$suffix',
-      'reason': 'controlled $label test request',
-    },
-  });
+  /// The approvalId the session log records for the request named [id]
+  /// (`approval/asked` carries the UUID the Host answers in `approval/decided`;
+  /// the waterfall `approval/request` the person sees carries only the callId).
+  String askedIdOf(String id, {String suffix = ''}) => 'ask-$label-$id$suffix';
+
+  void ask(String id, {String suffix = ''}) {
+    host.sockets.last.event({
+      'type': 'waterfall',
+      'event': 'approval/request',
+      'eventId': id,
+      'agentId': 'S',
+      'request': {
+        'toolName': 'bash',
+        'callId': '$label-call-$id$suffix',
+        'reason': 'controlled $label test request',
+      },
+    });
+    // The same request in the session log: the id→callId bridge the client
+    // needs to match a later `approval/decided` (keyed by this UUID, not the
+    // callId) back to the pending box (keyed by the callId).
+    followEvent('approval/asked', 1,
+        data: {'id': askedIdOf(id, suffix: suffix), 'toolName': 'bash', 'callId': '$label-call-$id$suffix'});
+  }
 
   Future<void> close() async {
     hold.finish();
@@ -360,6 +396,50 @@ void main() {
       await _releaseAnswer(release);
       expect(h.a.answers, hasLength(1));
       expect(h.b.answers, isEmpty);
+    }),
+  );
+
+  test(
+    'L10/L11: a turn/end in the log retracts the approval the host never cancelled',
+    () => scenario((h) async {
+      // The box is up (an approval pauses the turn). The host, answering the
+      // other client, does not broadcast a `cancel`; the only signal this
+      // client gets is the session log: the turn ends. The approval was
+      // resolved, so the box must go.
+      h.a.ask('retract');
+      await waitSync(
+        () => h.state.openApproval?.eventId == 'retract',
+        'visible retract before the log',
+      );
+      h.a.followEvent('turn/end', 1);
+      await waitSync(
+        () => h.state.openApproval == null,
+        'turn/end retracts the box',
+      );
+    }),
+  );
+
+  test(
+    'L10/L11: approval/decided retracts only the named box, leaving siblings',
+    () => scenario((h) async {
+      // A parallel tool batch holds two boxes. The host decides only the one
+      // the person answered; the other stays pending. The session log keys
+      // the decision by the asked UUID (not the callId), so the bridge the
+      // client builds from `approval/asked` is what matches it to a box.
+      h.a.ask('first');
+      h.a.ask('second');
+      await waitSync(
+        () => h.state.approvals.length == 2,
+        'both boxes visible',
+      );
+      h.a.followEvent('approval/decided', 1, data: {'id': h.a.askedIdOf('first'), 'outcome': 'allowed-once'});
+      await waitSync(
+        () => h.state.approvals.length == 1,
+        'one box retracted',
+      );
+      final remaining = h.state.approvals.single;
+      expect(remaining.callId, 'A-call-second', reason: 'the other box of the batch stays pending');
+      expect(h.state.openApproval?.eventId, 'second');
     }),
   );
 }
