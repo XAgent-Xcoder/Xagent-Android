@@ -25,7 +25,7 @@ library;
 /// manifest. This is exactly where `tooling/release_assets.py` publishes
 /// (its `REPO` constant) — keep the two in lockstep, or the update check
 /// 404s against a repo that has no releases.
-const updateReleaseRepo = 'ccch1mneyyy/dsh-go';
+const updateReleaseRepo = 'XAgent-Xcoder/Xagent-Android';
 
 /// The project's public identity (the "star it" prompt, the share project
 /// link, the community.json source). That is this fork, not the release host.
