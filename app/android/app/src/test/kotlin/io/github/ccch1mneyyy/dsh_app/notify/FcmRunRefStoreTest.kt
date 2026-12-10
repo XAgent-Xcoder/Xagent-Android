@@ -213,6 +213,22 @@ class FcmRunRefStoreTest {
         assertNull("stopped is terminal but foreground clear drops it too", store.stored("r-stop"))
     }
 
+    @Test fun anEqualRevisionCannotDemoteTheStateRank() {
+        // The online trackFocus put and the offline FCM put describe the same
+        // round at revision N. A late `running` (rank 0) must not overwrite a
+        // `done` (rank 2) or `waiting_approval` (rank 1) already stored for
+        // that revision — the same monotonic advance rule decide() enforces
+        // on the push side.
+        store.setAccount("acc-1")
+        store.put("r-d", "acc-1", "h", "s", "t", 9_000L, 5L, "done", 1_000L)
+        store.put("r-d", "acc-1", "h", "s", "t", 9_000L, 5L, "running", 2_000L)
+        assertEquals("done", store.stored("r-d")!!.state)
+        assertEquals("done", store.latestLiveCard(now = 3_000L)!!["state"] as String)
+        store.put("r-w", "acc-1", "h", "s", "t", 9_000L, 5L, "waiting_approval", 1_000L)
+        store.put("r-w", "acc-1", "h", "s", "t", 9_000L, 5L, "running", 2_000L)
+        assertEquals("waitingApproval", store.latestLiveCard(now = 3_000L)!!["state"] as String)
+    }
+
     @Test fun clearSessionNoOpWhenNothingMatches() {
         store.setAccount("acc-1")
         store.put("r-1", "acc-1", "h", "s", "t", 9_000L, 1L, "running", 1_000L)

@@ -51,22 +51,17 @@ void main() {
       expect(ran, ['first-plan-failed-but-contained', 'next-rotation']);
     });
 
-    test('an unguarded rejecting body poisons the chain (the P0 without the fix)', () async {
-      // Documents the failure mode the controller now avoids: if a body were
-      // allowed to reject without the try/catch, the queue is dead after it.
+    test('an unguarded rejecting body no longer poisons the chain (the 1.3 backstop)', () async {
+      // The 2026-12-09 收口 task (1.3) added a .catchError backstop in enqueue()
+      // so a future _planBody that forgets to wrap a new call cannot reject the
+      // queue. An unguarded body is swallowed: pending completes and the next
+      // rotation still runs.
       final q = FcmPlanQueue();
       q.enqueue(() async => throw StateError('unguarded'));
       final ran = <String>[];
-      q.enqueue(() async => ran.add('never'));
-      Object? chainError;
-      try {
-        await q.pending;
-      } on Object catch (error) {
-        chainError = error;
-      }
-      expect(chainError, isStateError,
-          reason: 'an unguarded body rejects the queue');
-      expect(ran, isEmpty, reason: 'the later plan never runs — the P0');
+      q.enqueue(() async => ran.add('still-runs'));
+      await q.pending;
+      expect(ran, ['still-runs'], reason: 'the backstop keeps the queue alive after an unguarded body');
     });
   });
 }

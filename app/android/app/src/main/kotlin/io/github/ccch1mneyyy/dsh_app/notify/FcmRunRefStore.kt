@@ -85,6 +85,13 @@ class FcmRunRefStore(context: Context) {
         val current = all().toMutableMap()
         val existing = current[runRef]
         if (existing != null && revision < existing.revision) return existing
+        // Same revision, lower state rank: a redelivered `running` (or a late
+        // online trackFocus put) must not repaint a terminal card, mirroring
+        // the monotonic rule FcmPushDecision.decide enforces on the push side.
+        if (existing != null && revision == existing.revision &&
+            FcmPushDecision.stateRank(FcmPushDecision.state(state)) <
+            FcmPushDecision.stateRank(FcmPushDecision.state(existing.state))
+        ) return existing
         // Strictly increasing write time, even for two puts in the same
         // millisecond: latestLiveCard picks the max, and a tie would let the
         // older record win. Monotonicity also survives a clock step back.

@@ -67,22 +67,48 @@ final liveActivityBridgeProvider = Provider<void>((ref) {
     final channel = ref.read(notifyChannelProvider);
     ref.onDispose(() => unawaited(channel.live(const LivePush(enabled: false))));
   }
+  var livePushEpoch = 0;
   ref.listen<LivePush>(livePushProvider, (previous, next) async {
     if (previous == next) return;
+    final epoch = ++livePushEpoch;
     final channel = ref.read(notifyChannelProvider);
-    // L8/L7: the tracked card was dropped (the person viewed the finished
-    // session inline, or a running orphan expired after its 1-hour window).
-    // The native FcmRunRefStore must lose its mapping BEFORE `live(null)`
-    // reaches LiveActivity.apply(): apply() cannot tell a Dart "dismiss" from
-    // a cold-start "first empty frame", so it reads the store and would rebuild
-    // the card from it. This is the half of the dismiss the reducer alone does
-    // not own. The card's host/session are the native (host, sessionId) key —
-    // its `turn` is a turn number (`1`, `2`), never the stored runRef. The
-    // await serializes the clear ahead of the live push; a new card (next.taskCard
-    // non-null) is a different round and must not be cleared.
+    // L8/L7 (docs/design 2026-12-09 收口 task, 1.1 sub 2): the tracked card was
+    // dropped (the person viewed the finished session inline, or a running
+    // orphan expired after its 1-hour window). The native FcmRunRefStore must
+    // lose its mapping BEFORE `live(null)` reaches LiveActivity.apply(): apply()
+    // cannot tell a Dart "dismiss" from a cold-start "first empty frame", so it
+    // reads the store and would rebuild the card from it. This is the half of
+    // the dismiss the reducer alone does not own. The card's host/session are
+    // the native (host, sessionId) key — its `turn` is a turn number (`1`, `2`),
+    // never the stored runRef. The await serializes the clear ahead of the live
+    // push; a new card (next.taskCard non-null) is a different round and must
+    // not be cleared.
     final dropped = previous?.taskCard;
     if (dropped != null && next.taskCard == null) {
       await channel.clearSessionRunRefs(dropped.host, dropped.sessionId);
+      // Bail if disposed or a newer push superseded this dismiss while awaiting
+      // the platform channel — otherwise a late `live(null)` would wipe it.
+      if (!ref.mounted || epoch != livePushEpoch) return;
+      // 1.3 (docs/design 2026-12-09 收口 task): the dropped card was terminal
+      // (L8 viewed) or an expired running orphan (L7) — either way that round is
+      // over and the stored outcome no longer describes the session. Without this
+      // the entry sat in taskOutcomesProvider until a new running round overwrote
+      // it; clear it here at the moment the card leaves.
+      ref.read(taskOutcomesProvider.notifier).record(dropped.sessionId, null);
+    } else if (next.taskCard?.state == TaskState.running) {
+      // 1.3 (docs/design 2026-12-09 收口 task, P0 review): the tracked session
+      // just started a NEW running round — the previous round's done/failed
+      // outcome no longer describes it. The reducer's "a live run supersedes any
+      // outcome of the same session" already hides it from the card while it is
+      // there, but nothing ever removed the map entry, so it lingered. Clear it
+      // on the exact edge where a non-running (or absent) previous card becomes a
+      // running card on the same session. Done here in the listen callback, NOT
+      // in TaskCardOwnerController.build() — modifying a provider that build()
+      // watches, during build(), re-enters Riverpod mid-build and throws
+      // "Tried to modify a provider while the widget tree was building".
+      final wasRunning =
+          dropped != null && dropped.sessionId == next.taskCard!.sessionId && dropped.state == TaskState.running;
+      if (!wasRunning) ref.read(taskOutcomesProvider.notifier).record(next.taskCard!.sessionId, null);
     }
     unawaited(channel.live(next));
   }, fireImmediately: true);
@@ -157,6 +183,10 @@ class TaskOutcomesController extends Notifier<Map<String, TurnOutcome>> {
   /// Record one session's turn result; `null` clears it (a new round starts).
   void record(String sessionId, TurnOutcome? outcome) {
     if (outcome == null) {
+      // No-op when the session was never recorded: an unconditional
+      // `Map.of(state)..remove` would hand Riverpod a fresh map every time and
+      // re-notify [taskCardOwnerProvider] for nothing.
+      if (!state.containsKey(sessionId)) return;
       state = Map.of(state)..remove(sessionId);
     } else {
       state = {...state, sessionId: outcome};

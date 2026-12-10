@@ -68,15 +68,18 @@ class FcmPlanQueue {
   Future<void>? queue;
 
   void enqueue(Future<void> Function() body) {
-    queue = (queue ?? Future<void>.value()).then((_) => body());
+    // A body that rejects must not poison the chain: one uncaught error turns
+    // [queue] into a rejected future every later `.then` inherits, so no
+    // rotation or account change after it ever re-plans (docs/design 2026-12-09
+    // 收口 task, 1.3). The controller's _planBody already guards its
+    // register/unregister calls; this is the backstop for anything added later.
+    queue = (queue ?? Future<void>.value()).then((_) => body()).catchError((Object _) {});
   }
 
   Future<void> get pending => queue ?? Future<void>.value();
 }
 
 /// Registers this phone's FCM token for offline push. `build()` runs once; all
-/// inputs are observed, never watched, so the remembered registration
-/// ([Notifier.state]) persists across account switches and prefs changes.
 /// inputs are observed, never watched, so the remembered registration
 /// ([Notifier.state]) persists across account switches and prefs changes.
 class FcmRegisterController extends Notifier<FcmRegistration?> {

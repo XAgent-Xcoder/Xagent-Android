@@ -241,8 +241,11 @@ void main() {
     server.set('https://relay-one.invalid');
     account.set(relay(user: 'another-account'));
     expect(c.read(readListIdentityProvider), isNot(first));
-    account.set(relay(version: 'v2'));
-    expect(c.read(readListIdentityProvider), isNot(first));
+    // A host-plugin upgrade (harnessVersion) must NOT move the identity: the
+    // read-list cache is a stable account+host storage domain, so the list
+    // survives the plugin being bumped (2.2, docs/design 2026-12-09 收口 task).
+    account.set(relay(user: 'u', version: 'v2'));
+    expect(c.read(readListIdentityProvider) == first, isTrue);
     account.set(relay(key: 'new-key'));
     expect(c.read(readListIdentityProvider), isNot(first));
     for (final trust in [RelayTrust.unknown, RelayTrust.unpinned, RelayTrust.keyChanged]) {

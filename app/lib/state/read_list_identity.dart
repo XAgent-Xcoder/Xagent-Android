@@ -231,10 +231,12 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
       if (server.length > 4096 ||
           state.user!.id.length > 256 ||
           host.id.length > 256 ||
-          host.fingerprint!.length > 512 ||
-          (host.harnessVersion?.length ?? 0) > 256) {
+          host.fingerprint!.length > 512) {
         return null;
       }
+      // A host-plugin upgrade must not invalidate the local read-list cache:
+      // the identity is a stable storage domain (account + pinned host), not an
+      // online-auth version, so `harnessVersion` is deliberately left out.
       return ReadListIdentity.of([
         'relay',
         server,
@@ -242,7 +244,6 @@ final readListIdentityProvider = Provider<ReadListIdentity?>((ref) {
         state.user!.provider,
         host.id,
         host.fingerprint,
-        host.harnessVersion,
         epoch,
       ]);
     case HostKind.orca:

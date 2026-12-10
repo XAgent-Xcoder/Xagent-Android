@@ -70,6 +70,14 @@ object LiveActivity {
     @Volatile private var taskCard: LiveContent? = null
     @Volatile private var agent: LiveContent? = null
     @Volatile private var packId: String? = null
+    /** 1.1 (docs/design 2026-12-09 收口 task): true once Dart has actively sent a
+     *  non-null taskCard/agent frame in this process. Until then a null frame is a
+     *  cold-start "first empty frame" and `apply()` may rebuild from FcmRunRefStore
+     *  (the anti-wipe). After it, a null frame is an explicit Dart dismiss: cancel
+     *  the post directly instead of resurrecting a stale store entry. [onOfflinePush]
+     *  resets it to false — an offline FCM push takes the card back from the store,
+     *  so the rebuild must be allowed again. */
+    @Volatile private var validFrameSeen = false
 
     // Live thread only.
     private var shown: LiveContent? = null
@@ -131,10 +139,14 @@ object LiveActivity {
     fun onOfflinePush(context: Context, host: String, sessionId: String) {
         val ctx = attach(context)
         handler.post {
-            val current = taskCard
-            if (current != null && current.host == host && current.sessionId == sessionId) {
-                taskCard = null
-            }
+            // Clear any pre-background in-memory taskCard (same session or
+            // another session that was showing before backgrounding) so apply()
+            // rebuilds from FcmRunRefStore.latestLiveCard() with the state this
+            // push just persisted.
+            taskCard = null
+            // The card is back in FcmRunRefStore; the rebuild branch in apply()
+            // must be allowed to fire again.
+            validFrameSeen = false
             shown = null
             refresh(ctx)
         }
@@ -182,6 +194,13 @@ object LiveActivity {
 
     private fun nm(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+    /** 1.1.3 (docs/design 2026-12-09 收口 task): the one status-bar icon shared by the
+     *  main card and its lock-screen [publicVersion]. The brand X for a 7-state task
+     *  card (`stateIconRes` non-null); the generic DSH glyph for the pet / phone path.
+     *  Kept in one place so the two versions can never drift. */
+    private fun smallIconFor(c: LiveContent): Int =
+        if (c.stateIconRes() != null) R.drawable.xagent_mono else R.drawable.ic_stat_dsh
+
     /** The offline task card's chip word for its render-wire `state`
      *  (`waitingApproval` / `waitingInput` are the camelCase Kind.parse matches).
      *  A null or unrecognized state shows no chip word — the compact island then
@@ -205,38 +224,52 @@ object LiveActivity {
         } else {
             null
         }
+        if (content != null) {
+            // A real card: from this moment on the store no longer owns the
+            // 3083 slot — a null frame is a dismissal (1.1).
+            validFrameSeen = true
+        }
         if (content == null) {
-            // Cold-start anti-wipe (docs/design §4, paths 1-3): a new process or Dart's
-            // first empty frame would cancel the 3083 card, but a killed process may have
-            // left a still-valid offline card in FcmRunRefStore. Rebuild it instead, and
-            // without the keep-alive service (no long-lived connection to protect while
-            // Flutter is down). An expired or other-account card is not returned, so a
-            // genuinely finished card still gets cancelled here. Respects the toggle: a
-            // user who turned the live activity off gets no rebuilt card, only the
-            // separate alert-channel heads-up.
-            val offline = if (enabled(ctx)) {
-                runCatching { FcmRunRefStore(ctx).latestLiveCard(System.currentTimeMillis()) }.getOrNull()
-            } else {
-                null
-            }
-            if (offline != null) {
-                // The store hands back the raw mapping (render-wire `state`, the
-                // real `title`). The lock screen must not leak that title, and
-                // the compact island needs its state word — so this rebuild site,
-                // which alone has the localized strings, injects the generic
-                // publicText and the chip before fromMap. The store stays pure.
-                val card = offline.toMutableMap()
-                card["publicText"] = AppStrings.get(ctx, R.string.task_public)
-                card["chip"] = chipWord(ctx, offline["state"] as? String)
-                val rebuilt = LiveContent.fromMap(card)
-                if (rebuilt != null) {
-                    runCatching { post(ctx, rebuilt, promotable) }.onFailure { return }
-                    posted = true
-                    shown = rebuilt
-                    postedAt = SystemClock.elapsedRealtime()
-                    handler.removeCallbacks(repost)
-                    if (!rebuilt.ending) handler.postDelayed(repost, REFRESH_MS)
-                    return
+            // 1.1 (docs/design 2026-12-09 收口 task): only rebuild from the store
+            // while validFrameSeen is false — i.e. Dart has not yet sent a real
+            // card in this process (cold-start "first empty frame"). Once Dart has
+            // actively driven the card (validFrameSeen == true), a null frame is an
+            // explicit dismissal and must cancel the post directly; otherwise the
+            // rebuild branch would resurrect a stale store entry the user just
+            // cleared by viewing the session.
+            if (!validFrameSeen) {
+                // Cold-start anti-wipe (docs/design §4, paths 1-3): a new process or Dart's
+                // first empty frame would cancel the 3083 card, but a killed process may have
+                // left a still-valid offline card in FcmRunRefStore. Rebuild it instead, and
+                // without the keep-alive service (no long-lived connection to protect while
+                // Flutter is down). An expired or other-account card is not returned, so a
+                // genuinely finished card still gets cancelled here. Respects the toggle: a
+                // user who turned the live activity off gets no rebuilt card, only the
+                // separate alert-channel heads-up.
+                val offline = if (enabled(ctx)) {
+                    runCatching { FcmRunRefStore(ctx).latestLiveCard(System.currentTimeMillis()) }.getOrNull()
+                } else {
+                    null
+                }
+                if (offline != null) {
+                    // The store hands back the raw mapping (render-wire `state`, the
+                    // real `title`). The lock screen must not leak that title, and
+                    // the compact island needs its state word — so this rebuild site,
+                    // which alone has the localized strings, injects the generic
+                    // publicText and the chip before fromMap. The store stays pure.
+                    val card = offline.toMutableMap()
+                    card["publicText"] = AppStrings.get(ctx, R.string.task_public)
+                    card["chip"] = chipWord(ctx, offline["state"] as? String)
+                    val rebuilt = LiveContent.fromMap(card)
+                    if (rebuilt != null) {
+                        runCatching { post(ctx, rebuilt, promotable) }.onFailure { return }
+                        posted = true
+                        shown = rebuilt
+                        postedAt = SystemClock.elapsedRealtime()
+                        handler.removeCallbacks(repost)
+                        if (!rebuilt.ending) handler.postDelayed(repost, REFRESH_MS)
+                        return
+                    }
                 }
             }
             handler.removeCallbacks(repost)
@@ -295,7 +328,6 @@ object LiveActivity {
         // screen where the coloured icon earns its place. The pet path keeps its own icon set.
         val stateIcon = c.stateIconRes()
         val tint = c.statusColor()
-        val smallIcon = if (stateIcon != null) R.drawable.xagent_mono else R.drawable.ic_stat_dsh
         val largeIcon = if (stateIcon != null) {
             tintStateIcon(ctx, stateIcon, tint)
         } else {
