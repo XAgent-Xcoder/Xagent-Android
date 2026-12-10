@@ -2,6 +2,22 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.1.1 · 2026-12-10
+
+### 中文
+
+- **全会话灵动岛与 Android 原生 FCM 离线推送。** 接入全会话 `liveActivity/track` 与原生 FCM 离线推送，支持运行中、等待审批、已完成等任务卡状态同步。
+- **应用内更新与发版链路。** 更新源指向 `XAgent-Xcoder/Xagent-Android`（GitHub Releases 优先，预留 `agent.xcodex.vip` 回落），APK 与增量补丁命名为 `xagent-<版本>-arm64.apk`，切换为正式发布密钥签名（此前装过 debug 签名包的设备需卸载重装一次）。
+- **界面与登录体验。** xcodex 账号登录改为 App 内 WebView，不再跳转系统浏览器；内嵌网页恢复滚动；侧边栏精简旧模式切换与切换主机面板中的伙伴小屋入口。
+- **稳定性与修复。** 修复 Android 出现双灵动岛竞争、已完成/无任务卡片无法消除、FCM 推送后灵动岛不刷新（含跨会话推送）、审批框双向不同步、打开运行中对话顶栏卡「重新连接中」、以及重连时侧边栏看不到历史对话列表的问题。
+
+### English
+
+- **All-session Live Activity and native Android FCM offline push.** Added all-session `liveActivity/track` and native FCM offline push for running, waiting-approval, and finished task card states.
+- **In-app updates and release pipeline.** Pointed updates to `XAgent-Xcoder/Xagent-Android` (GitHub Releases first with `agent.xcodex.vip` fallback), standardized asset naming to `xagent-<version>-arm64.apk`, and switched to the release signing key (devices on earlier debug-signed builds need a one-time uninstall and reinstall).
+- **UI and sign-in improvements.** Moved xcodex account sign-in into an in-app WebView; restored scrolling in embedded web views; simplified legacy mode switches in the drawer and host switcher.
+- **Stability and fixes.** Fixed competing Live Activity islands on Android, persistent finished/orphan task cards, offline FCM pushes not refreshing the island (including cross-session pushes), bidirectional approval sync, chat header sticking on "Reconnecting", and the drawer hiding cached sessions while reconnecting.
+
 ## 1.1.0 · 2026-11-15
 
 ### 中文

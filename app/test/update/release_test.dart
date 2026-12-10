@@ -125,8 +125,8 @@ void main() {
   group('names and checksums', () {
     test('asset name follows the convention, without the build number', () {
       final version = AppVersion.tryParse('1.3.0-beta.2+40')!;
-      expect(apkAssetName(version, ApkFlavor.arm64), 'dsh-go-1.3.0-beta.2-arm64.apk');
-      expect(apkAssetName(version, ApkFlavor.x64), 'dsh-go-1.3.0-beta.2-x64.apk');
+      expect(apkAssetName(version, ApkFlavor.arm64), 'xagent-1.3.0-beta.2-arm64.apk');
+      expect(apkAssetName(version, ApkFlavor.x64), 'xagent-1.3.0-beta.2-x64.apk');
     });
 
     test('flavor from appFlavor or the native ABI', () {

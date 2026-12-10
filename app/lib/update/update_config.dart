@@ -1,9 +1,10 @@
 /// Where in-app updates come from. Everything network-facing about updates is
-/// configured here; the conventions and trade-offs are in `docs/release.md`.
+/// configured here; the conventions and trade-offs are in `docs/release.md`
+/// and `docs/release-workflow.md`.
 ///
-/// Every build asks our own copy of the release files first
-/// ([updateDownloadOrigin]: `/update.json`, `/download/<version>/<file>`), then
-/// GitHub and the public accelerators, and the rate-limited GitHub API last.
+/// Public builds ask GitHub Releases and the public accelerators first, then
+/// our self-hosted copy ([updateDownloadOrigin]: `/update.json`,
+/// `/download/<version>/<file>`), and the rate-limited GitHub API last.
 /// Beta builds carry a channel token (`--dart-define=DSH_BETA_CHANNEL_TOKEN`,
 /// put in by `tooling/build-apk.sh`): they ask the beta channel before all of
 /// that ([UpdateChannel], `agent.xcodex.vip/beta/update.json`,
@@ -21,7 +22,7 @@
 library;
 
 /// The GitHub repository the **release assets** live in: the tag, the
-/// `dsh-go-<ver>-<flavor>.apk` attachments, and the `update.json`/`SHA256SUMS`
+/// `xagent-<ver>-<flavor>.apk` attachments, and the `update.json`/`SHA256SUMS`
 /// manifest. This is exactly where `tooling/release_assets.py` publishes
 /// (its `REPO` constant) — keep the two in lockstep, or the update check
 /// 404s against a repo that has no releases.
@@ -195,7 +196,7 @@ UpdateSources buildUpdateSources({
   return UpdateSources(
     channel: UpdateChannel.tryCreate(token: channelToken, origin: channelOrigin),
     feed: feedUrl.isEmpty ? null : Uri.tryParse(feedUrl),
-    mirrors: [?own, UpdateMirror.github, ...public],
+    mirrors: [UpdateMirror.github, ...public, ?own],
   );
 }
 
@@ -254,10 +255,10 @@ class UpdateSources {
 
   List<UpdateEndpoint> metadataEndpoints({String? preferred}) {
     final manifests = [
-      if (feed case final feed?) UpdateEndpoint(id: 'feed', kind: EndpointKind.manifest, url: feed, mirrorId: null),
       for (final mirror in mirrors)
         if (mirror.rewrite(githubLatestAsset(updateManifestName)) case final url?)
           UpdateEndpoint(id: 'manifest:${mirror.id}', kind: EndpointKind.manifest, url: url, mirrorId: mirror.id),
+      if (feed case final feed?) UpdateEndpoint(id: 'feed', kind: EndpointKind.manifest, url: feed, mirrorId: null),
     ];
     return [
       if (channel case final channel?)

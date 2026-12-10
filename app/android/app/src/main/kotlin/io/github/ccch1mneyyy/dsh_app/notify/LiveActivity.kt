@@ -334,7 +334,7 @@ object LiveActivity {
             picture?.let(Icon::createWithBitmap) ?: Icon.createWithResource(ctx, R.mipmap.ic_launcher)
         }
         val builder = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(smallIcon)
+            .setSmallIcon(smallIconFor(c))
             .setColor(color)
             .setContentTitle(c.title)
             .setContentText(c.text.ifEmpty { null })
@@ -388,7 +388,7 @@ object LiveActivity {
     /** The lock screen's version when it hides sensitive content: no title, no line. */
     private fun publicVersion(ctx: Context, c: LiveContent, color: Int): Notification {
         val builder = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_dsh)
+            .setSmallIcon(smallIconFor(c))
             .setColor(color)
             .setContentTitle(AppStrings.APP_NAME)
             .setContentText(c.publicText)
