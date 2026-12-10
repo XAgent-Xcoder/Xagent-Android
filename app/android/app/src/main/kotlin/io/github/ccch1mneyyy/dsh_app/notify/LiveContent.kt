@@ -101,8 +101,8 @@ data class LiveContent(
             Kind.RUNNING -> 0xFF5CBFFF.toInt()
             Kind.WAITING_APPROVAL -> 0xFFFFC74D.toInt()
             Kind.WAITING_INPUT -> 0xFFC79AFF.toInt()
-            Kind.DONE -> 0xFF5BE68C.toInt()
-            Kind.FAILED -> 0xFFFF8C80.toInt()
+            Kind.DONE -> 0xFF22C55E.toInt()
+            Kind.FAILED -> 0xFFEF4444.toInt()
             Kind.STOPPED -> 0xFFD9D9D9.toInt()
             Kind.ENDED -> 0xFF999999.toInt()
             else -> null

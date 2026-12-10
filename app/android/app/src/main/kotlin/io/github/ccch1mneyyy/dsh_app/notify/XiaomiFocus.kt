@@ -54,6 +54,14 @@ object XiaomiFocus {
 
     private fun template(c: LiveContent, word: String, title: String, text: String): Map<String, Any?> {
         val pic = mapOf("type" to 1, "pic" to PIC_ICON)
+        val hexColor = c.statusColor()?.let { String.format("#%06X", it and 0xFFFFFF) }
+        val textInfo = buildMap<String, Any?> {
+            put("title", word)
+            if (hexColor != null) {
+                put("colorTitle", hexColor)
+                put("colorTitleDark", hexColor)
+            }
+        }
         return mapOf(
             "param_v2" to mapOf(
                 "protocol" to 1,
@@ -68,7 +76,7 @@ object XiaomiFocus {
                         "imageTextInfoLeft" to mapOf(
                             "type" to 1,
                             "picInfo" to pic,
-                            "textInfo" to mapOf("title" to word),
+                            "textInfo" to textInfo,
                         ),
                     ),
                     "smallIslandArea" to mapOf("picInfo" to pic),

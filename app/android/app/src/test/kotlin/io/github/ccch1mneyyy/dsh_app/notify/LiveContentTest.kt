@@ -160,4 +160,19 @@ class LiveContentTest {
         assertTrue(json.toByteArray(Charsets.UTF_8).size <= XiaomiFocus.PARAM_MAX_BYTES)
         Json.parse(json)
     }
+
+    @Test fun xiaomiFocusTemplateIncludesTaskCardSemanticColors() {
+        val done = LiveContent.fromMap(taskDone + ("chip" to "已完成"))!!
+        @Suppress("UNCHECKED_CAST")
+        val doneV2 = (Json.parse(XiaomiFocus.param(done)) as Map<String, Any?>)["param_v2"] as Map<String, Any?>
+        val doneText = ((doneV2["param_island"] as Map<*, *>)["bigIslandArea"] as Map<*, *>)["imageTextInfoLeft"] as Map<*, *>
+        assertEquals("#22C55E", (doneText["textInfo"] as Map<*, *>)["colorTitle"])
+        assertEquals("#22C55E", (doneText["textInfo"] as Map<*, *>)["colorTitleDark"])
+
+        val failed = LiveContent.fromMap(taskDone + ("state" to "failed") + ("chip" to "出错了"))!!
+        @Suppress("UNCHECKED_CAST")
+        val failV2 = (Json.parse(XiaomiFocus.param(failed)) as Map<String, Any?>)["param_v2"] as Map<String, Any?>
+        val failText = ((failV2["param_island"] as Map<*, *>)["bigIslandArea"] as Map<*, *>)["imageTextInfoLeft"] as Map<*, *>
+        assertEquals("#EF4444", (failText["textInfo"] as Map<*, *>)["colorTitle"])
+    }
 }

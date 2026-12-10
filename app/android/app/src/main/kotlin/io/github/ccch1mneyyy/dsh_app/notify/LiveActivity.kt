@@ -18,6 +18,9 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.github.ccch1mneyyy.dsh_app.R
 import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
@@ -328,6 +331,16 @@ object LiveActivity {
         // screen where the coloured icon earns its place. The pet path keeps its own icon set.
         val stateIcon = c.stateIconRes()
         val tint = c.statusColor()
+        val accent = tint ?: color
+        val textContent: CharSequence? = if (c.text.isEmpty()) {
+            null
+        } else if (tint != null && (c.kind == LiveContent.Kind.DONE || c.kind == LiveContent.Kind.FAILED || c.kind == LiveContent.Kind.WAITING_APPROVAL)) {
+            SpannableString(c.text).apply {
+                setSpan(ForegroundColorSpan(tint), 0, c.text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        } else {
+            c.text
+        }
         val largeIcon = if (stateIcon != null) {
             tintStateIcon(ctx, stateIcon, tint)
         } else {
@@ -335,9 +348,9 @@ object LiveActivity {
         }
         val builder = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(smallIconFor(c))
-            .setColor(color)
+            .setColor(accent)
             .setContentTitle(c.title)
-            .setContentText(c.text.ifEmpty { null })
+            .setContentText(textContent)
             // Keep `ongoing = true` for promoted Live Updates / island states
             // including terminal states (done/failed/stopped/ended), so the
             // island updates into the finished state instead of being demoted
@@ -347,7 +360,7 @@ object LiveActivity {
             .setOnlyAlertOnce(true)
             .setCategory(if (c.busy) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicVersion(ctx, c, color))
+            .setPublicVersion(publicVersion(ctx, c, accent))
             .setContentIntent(openIntent(ctx, c))
             .setTimeoutAfter(if (c.ending) ENDING_TIMEOUT_MS else TIMEOUT_MS)
         // Ask for a Live Update only where this phone would take one. Else the card is a plain
@@ -360,17 +373,17 @@ object LiveActivity {
             builder.setStyle(
                 if (c.busy) {
                     Notification.ProgressStyle()
-                        .setProgressSegments(listOf(Notification.ProgressStyle.Segment(1).setColor(color)))
+                        .setProgressSegments(listOf(Notification.ProgressStyle.Segment(1).setColor(accent)))
                         .setProgressIndeterminate(true)
                 } else {
-                    Notification.BigTextStyle().bigText(c.text)
+                    Notification.BigTextStyle().bigText(textContent ?: c.text)
                 },
             )
             c.chipWords?.let(builder::setShortCriticalText)
         } else if (c.busy) {
             builder.setProgress(0, 0, true)
         } else {
-            builder.setStyle(Notification.BigTextStyle().bigText(c.text))
+            builder.setStyle(Notification.BigTextStyle().bigText(textContent ?: c.text))
         }
         if (c.kind == LiveContent.Kind.PHONE && c.phoneTaskId != null) {
             val stop = PendingIntent.getService(

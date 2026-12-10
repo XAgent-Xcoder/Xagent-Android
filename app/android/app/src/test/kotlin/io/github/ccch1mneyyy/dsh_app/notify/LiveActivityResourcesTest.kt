@@ -54,10 +54,10 @@ class LiveActivityResourcesTest {
         assertEquals(0xFFC79AFF.toInt(), taskCard(LiveContent.Kind.WAITING_INPUT).statusColor())
 
         assertEquals(R.drawable.state_done, taskCard(LiveContent.Kind.DONE).stateIconRes())
-        assertEquals(0xFF5BE68C.toInt(), taskCard(LiveContent.Kind.DONE).statusColor())
+        assertEquals(0xFF22C55E.toInt(), taskCard(LiveContent.Kind.DONE).statusColor())
 
         assertEquals(R.drawable.state_failed, taskCard(LiveContent.Kind.FAILED).stateIconRes())
-        assertEquals(0xFFFF8C80.toInt(), taskCard(LiveContent.Kind.FAILED).statusColor())
+        assertEquals(0xFFEF4444.toInt(), taskCard(LiveContent.Kind.FAILED).statusColor())
 
         assertEquals(R.drawable.state_stopped, taskCard(LiveContent.Kind.STOPPED).stateIconRes())
         assertEquals(0xFFD9D9D9.toInt(), taskCard(LiveContent.Kind.STOPPED).statusColor())
