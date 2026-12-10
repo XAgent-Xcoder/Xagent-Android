@@ -2,6 +2,18 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.1.2 · 2026-12-10
+
+### 中文
+
+- **灵动岛状态色增强。** 灵动岛强调色、展开卡片状态文字与 HyperOS 胶囊文字随状态区分颜色（已完成绿色、出错红色、待审批黄色），保持 Xagent 品牌标志与右侧状态图标不变。
+- **首个正式签名 GitHub Release。** 启用正式发布密钥签名与 `xagent-<版本>-arm64.apk` 命名，更新源以 GitHub Releases 为主、预留 `agent.xcodex.vip` 回落。
+
+### English
+
+- **Live Activity semantic colors.** Applied semantic state colors (green for done, red for failed, amber for approval) to the Live Activity accent color, expanded card status text, and HyperOS island text while keeping the Xagent brand mark and state icons.
+- **First release-signed GitHub Release.** Published with the release signing key, `xagent-<version>-arm64.apk` asset naming, and GitHub Releases-first in-app updates with `agent.xcodex.vip` fallback.
+
 ## 1.1.1 · 2026-12-10
 
 ### 中文
