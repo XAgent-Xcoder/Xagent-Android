@@ -1,6 +1,6 @@
 # A PR runs what it touches; a push to main runs everything, which also catches
 # whatever the path filters below miss. `CI OK` is the one result to look at.
-# External PRs are closed by pr-gate.yml and spend no runner here.
+# CI jobs run on same-repository PRs. Fork PRs can include local check results.
 name: CI
 
 on:

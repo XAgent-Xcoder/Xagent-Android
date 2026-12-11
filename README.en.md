@@ -1,29 +1,43 @@
 <p align="center">
+  <img src="app/android/app/src/main/res/drawable/xagent_mark.png" width="80" alt="Xagent icon">
+</p>
+
+<h1 align="center">Xagent for Android</h1>
+
+<p align="center"><strong>Leave the task running on your computer. Your phone will let you know when it needs you.</strong></p>
+
+<p align="center">
+  Open the same agent conversation on your desktop, Android phone, and iPhone.<br>
+  Get notified when a task needs approval or an answer, or when it finishes.
+</p>
+
+<p align="center">
+  <a href="#download--install">Install Android</a> ·
+  <a href="#quick-start">Connect your computer</a> ·
+  <a href="https://github.com/XAgent-Xcoder/Xagent">Xagent desktop plugin</a> ·
+  <a href="https://github.com/XAgent-Xcoder/Xagent-IOS">iOS client</a> ·
+  <a href="#build-from-source-android">Build from source</a>
+</p>
+
+<p align="center">
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
-<h1 align="center">Xagent</h1>
+## Start on your computer, continue on your phone
 
-<p align="center">
-  Native Android client for DeepSeek Harness (DSH): connect remotely to DSH on your computer from anywhere, or run the full DSH engine locally on your phone with on-device phone control.
-</p>
+### Open the same conversation on all three devices
 
-<p align="center">
-  <a href="https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest"><img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B%20(arm64)-4B67B4?style=flat-square&logo=android&logoColor=white&labelColor=2B3245"></a>
-  <a href="https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest"><img alt="Latest Release" src="https://img.shields.io/badge/release-v1.1.2-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="LICENSE"><img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="https://xcodex.vip"><img alt="Xcodex" src="https://img.shields.io/badge/Xcodex-xcodex.vip-4B67B4?style=flat-square&labelColor=2B3245"></a>
-</p>
+Install the Xagent plugin in desktop DeepSeek Harness, then select the same computer, workspace, and conversation on Android and iOS. You can continue the original DSH, Codex, or Claude Code conversation from either phone. The desktop plugin hosts Codex and Claude Code sessions. Models and supported actions depend on the host.
 
----
+### Get notified when the task needs you
 
-**Xagent** currently targets **Android** (Android 8.0+, `minSdk 26`, `arm64-v8a`; HarmonyOS host directories are retained in the repository for future work).
+Choose the devices and events to notify in the desktop plugin, and allow notifications for Xagent on Android. Once configured, background notifications are delivered through FCM. Tap an approval, question, or completion notification to return to the original host and conversation.
 
-- **Primary workflow — remote connection to DSH on your computer.** Sign in with your [Xcodex](https://xcodex.vip) account to connect via the remote relay at [agent.xcodex.vip](https://agent.xcodex.vip) (auto-selecting LAN / WebRTC P2P / TURN / Relay) or over an SSH tunnel to `dsh web`, with end-to-end encryption.
-- **Local engine & phone control.** Ships a complete Ubuntu + Node.js + Python + DSH runtime inside the Android app so it works standalone without a computer, and lets DSH inspect the screen, tap, type, or run tasks on a background virtual display under explicit permissions and hard safety guards. Open to all users.
-- **Flexible model access.** Connect [Xcodex](https://xcodex.vip) models, DeepSeek accounts / API keys, ChatGPT / Claude subscriptions, or any OpenAI Chat Completions / OpenAI Responses / Anthropic Messages compatible endpoint.
+### Track progress from the system task card
 
----
+The Android task card shows states such as running, waiting for approval, and waiting for an answer. On eligible Android 16 devices, Live Updates can surface the current state in the status bar. Some manufacturers provide their own capsule presentation. Use the notification shade to open the task card. [Android Live Updates documentation](https://developer.android.com/develop/ui/views/notifications/live-update)
+
+Android can also run DSH locally with its bundled runtime. See [Quick Start](#quick-start).
 
 ## Contents
 
@@ -59,10 +73,13 @@ Download `xagent-<version>-arm64.apk` from [GitHub Releases](https://github.com/
 
 ### 1. Connect to DSH on Your Computer (Recommended)
 
-**Option A — Xcodex Remote Connection (NAT traversal)**
-1. Install DSH and the remote plugin on your computer and sign in with your [Xcodex](https://xcodex.vip) account.
-2. Open Xagent on Android, go to **Switch Host → Manage Remote Hosts** (or **Settings → Remote Hosts**), and sign in with the same Xcodex account (default relay `https://agent.xcodex.vip`), or scan the computer's pairing QR code and verify the 48-bit key fingerprint.
-3. Xagent negotiates **LAN / WebRTC P2P → TURN → Relay** automatically, end-to-end encrypted with `Noise_IK_25519_ChaChaPoly_SHA256`.
+**Option A · Connect with Xcodex**
+
+1. Install `https://github.com/XAgent-Xcoder/Xagent.git` from the DSH plugin manager and restart DSH.
+2. Open the desktop Xagent plugin and sign in. On Android, sign in to the same Xcodex account under **Manage Remote Hosts**. The default service is [agent.xcodex.vip](https://agent.xcodex.vip). You can also scan the host's pairing QR code and verify its 48-bit key fingerprint.
+3. Select the computer and workspace on Android. Open an existing conversation or choose an available agent to start a task. Claude Code and Codex require their CLIs to be configured on the computer.
+
+Xagent negotiates LAN, WebRTC P2P, TURN, or relay and encrypts the session with Noise IK. See [Core Technical Design](#core-technical-design) for transport details.
 
 **Option B — SSH Host**
 1. Ensure DSH (`npm i -g @deepseek-ai/dsh`) and SSH are available on your computer or server.
@@ -270,7 +287,7 @@ Useful flags:
   - `packages/`: 106 in `dsh_client`, 33 in `dsh_remote`, 228 in `dsh_tavern`, plus `dartssh2` tests against a live `openssh-server`
   - `runtime/tests`: 429 `.test.mjs` files covering patches, bridge guards, and live host behavior
   - `services/share-worker/test`: 50 tests, `sdk/plugin-kit/test`: 16, `tooling/test_*.py`: 10, `market/test`: 3
-- **CI Gates (`.github/workflows/ci.yml`)**: Path-filtered on PRs, full suite on `main` (3-shard Flutter suite with pinned Noto fonts for goldens, Dart packages, patched runtime & bridge tests, Android Gradle unit tests, and generated-file sync checks), aggregated under `CI OK`. `runtime.yml` builds and validates the Android runtime bundle; `pr-gate.yml` enforces the external PR policy.
+- **CI Gates (`.github/workflows/ci.yml`)**: Path-filtered on PRs from branches in this repository, full suite on `main` (3-shard Flutter suite with pinned Noto fonts for goldens, Dart packages, patched runtime & bridge tests, Android Gradle unit tests, and generated-file sync checks), aggregated under `CI OK`. `runtime.yml` builds and validates the Android runtime bundle.
 - **Release Engineering (`tooling/`, `docs/release.md`)**:
   - **Monotonic Readable Build Numbers** (`tooling/build_number.py`): fixed UTC+8 minute encoding `(year - 2026) * 10^8 + MMDDhhmm`, shared across dev and release builds and decodable via `--decode`.
   - **Artifact Verification**: `check_runtime_bundle.py` validates `manifest.json`, layer SHA-256s, and required JNI libs; `check_apk_jni.py` inspects `classes*.dex` to ensure R8 kept ONNX Runtime JNI classes; release signing verifies v1, v2, and v3 signatures.
@@ -325,4 +342,4 @@ python3 app/tool/guide_sync.py --check
 - **Public redistribution**: Before publishing a public derivative release, contact the original author per upstream fork terms and preserve attribution to the main repository and author in the repository README, the app's About page, and release pages.
 - **Anonymous usage statistics**: Release builds report anonymous usage statistics to `https://agent.xcodex.vip/api/usage/v1` by default (disabled in debug builds). Custom builds can point elsewhere via `--dart-define=DSH_USAGE_ENDPOINT=<URL>`.
 - **End-to-end encryption & security reporting**: Remote host traffic is encrypted with Noise IK; hosted share links are encrypted client-side with AES-256-GCM (the key stays in `#k=` and never hits the server); secrets live in Android Keystore and logs are redacted. Report vulnerabilities privately via GitHub Security Advisories as described in [SECURITY.en.md](SECURITY.en.md).
-- **Feedback & contributing**: Report issues or feature suggestions for the Android client via [GitHub Issues](https://github.com/XAgent-Xcoder/Xagent-Android/issues). This repository does not accept external pull requests (enforced by `.github/workflows/pr-gate.yml`).
+- **Feedback & contributing**: Report issues or feature suggestions for the Android client via [GitHub Issues](https://github.com/XAgent-Xcoder/Xagent-Android/issues). Pull requests are welcome, including documentation, translations, tests, bug fixes and new features. [Contributing guide](CONTRIBUTING.en.md)

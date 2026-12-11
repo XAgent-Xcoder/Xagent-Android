@@ -2,19 +2,9 @@
 
 [中文](CONTRIBUTING.md) · [Project overview](README.en.md)
 
-## No external pull requests for now
-
-This repository currently **does not accept any external pull requests** (code, docs, configuration or templates).
-
-- External PRs are closed automatically by the intake check, see `.github/workflows/pr-gate.yml`.
-- For feature ideas, improvements or bug reports, please [open an issue](https://github.com/ccch1mneyyy/dsh-Go/issues/new/choose) with the use case and expected behavior.
-- Internal PRs by the maintainer (and maintainer agents) are unaffected.
-
-This is temporary; this page will be updated when external PRs reopen.
-
 ## Welcome
 
-Contributions through issues are welcome — bug reports, documentation and translation improvements, tests, or plugin work. For larger changes to protocols, data formats or permissions, explain the problem and proposed approach before implementation so work can be coordinated.
+Pull requests are welcome for bug fixes, features, docs, translations, tests and plugin work. First-time contributors are welcome, and small improvements can go straight into a PR. If you would like to discuss an idea first, [open an issue](https://github.com/XAgent-Xcoder/Xagent-Android/issues/new/choose).
 
 ## Report an issue
 
@@ -45,7 +35,7 @@ Use one PR for one independently reviewable problem. Explain the old behavior, i
 
 Run these commands from the repository root. Select checks relevant to your change and record the commands and actual results in the PR. If a device, asset or dependency is unavailable, say what was not run and why.
 
-[CI](.github/workflows/ci.yml) runs these checks on PRs and `main`: a PR runs the general checks plus what it touches, a push to `main` runs everything, and `CI OK` is the result to read. CI has no devices or real accounts, so verify those separately.
+[CI](.github/workflows/ci.yml) runs the general and relevant checks on PRs from branches in this repository, and the full suite on pushes to `main`. Read the summary under `CI OK`. For PRs from forks, include your local verification results in the description. Verify real-device and real-account scenarios separately.
 
 **Flutter app:**
 

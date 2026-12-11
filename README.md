@@ -1,29 +1,43 @@
 <p align="center">
+  <img src="app/android/app/src/main/res/drawable/xagent_mark.png" width="80" alt="Xagent 图标">
+</p>
+
+<h1 align="center">Xagent for Android</h1>
+
+<p align="center"><strong>任务在电脑继续跑，需要你时手机会提醒。</strong></p>
+
+<p align="center">
+  电脑、Android 和 iPhone 打开同一条 Agent 会话，离开电脑也能接着做。<br>
+  待审批、待回答或任务完成时收提醒，进行中的任务可在系统任务卡查看。
+</p>
+
+<p align="center">
+  <a href="#下载与安装">安装 Android</a> ·
+  <a href="#快速开始">连接电脑</a> ·
+  <a href="https://github.com/XAgent-Xcoder/Xagent">Xagent 桌面插件</a> ·
+  <a href="https://github.com/XAgent-Xcoder/Xagent-IOS">iOS 客户端</a> ·
+  <a href="#从源码构建android">从源码构建</a>
+</p>
+
+<p align="center">
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
-<h1 align="center">Xagent</h1>
+## 从电脑开始，在手机继续
 
-<p align="center">
-  面向 Android 的 DeepSeek Harness（DSH）原生客户端：随时随地远程连接你电脑上的 DSH，也可以直接在手机本机运行完整 DSH 引擎并操控手机。
-</p>
+### 三端打开同一条会话
 
-<p align="center">
-  <a href="https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest"><img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B%20(arm64)-4B67B4?style=flat-square&logo=android&logoColor=white&labelColor=2B3245"></a>
-  <a href="https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest"><img alt="Latest Release" src="https://img.shields.io/badge/release-v1.1.2-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="LICENSE"><img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="https://xcodex.vip"><img alt="Xcodex" src="https://img.shields.io/badge/Xcodex-xcodex.vip-4B67B4?style=flat-square&labelColor=2B3245"></a>
-</p>
+在桌面 DeepSeek Harness 安装 Xagent 插件后，Android 和 iPhone 可以选择同一台主机、工作区和会话。在电脑开始的 DSH、Codex 或 Claude Code 会话可以继续在手机查看和追问。Claude Code 和 Codex 由桌面插件托管，模型与操作以主机提供的能力为准。
 
----
+### 需要处理时，手机会提醒
 
-**Xagent** 当前专注于 **Android**（Android 8.0+，`minSdk 26`，arm64-v8a；仓库内保留了鸿蒙工程目录供后续推进）。
+在桌面 Xagent 插件里选择要通知的设备和事件，并在 Android 上允许 Xagent 发通知。配置完成后，后台通知经 FCM 投递。待审批、待回答或任务完成时，可以点通知回到原主机和会话。
 
-- **主线：远程连接电脑上的 DSH。** 登录你的 [Xcodex](https://xcodex.vip) 账号，经由远程中转站 [agent.xcodex.vip](https://agent.xcodex.vip)（自动协商局域网 / WebRTC P2P / TURN / 中继）或直接通过 SSH 隧道连接电脑上的 `dsh web`，全链路端到端加密。
-- **本机引擎与手机操控。** 手机上内置完整的 Ubuntu + Node.js + Python + DSH 运行时，无需电脑也能独立工作；并支持在用户授权与安全护栏下由 DSH 查看屏幕、点击输入，甚至在后台虚拟屏上无打扰执行任务。对所有用户开放。
-- **灵活接入模型。** 可接入 [Xcodex](https://xcodex.vip) 模型服务，也支持 DeepSeek 官方账号 / API Key、ChatGPT / Claude 订阅登录，以及任意 OpenAI / Responses / Anthropic 兼容的自定义模型端点。
+### 从通知栏查看任务进度
 
----
+Android 的任务卡可显示运行中、待审批、待回答等状态。系统和设置允许时，Android 16 Live Updates 可在状态栏显示实时状态，支持的厂商系统也可能显示自己的胶囊样式。通知栏是查看任务卡的入口。 [Android Live Updates 说明](https://developer.android.com/develop/ui/views/notifications/live-update)
+
+手机也可以用内置运行时独立运行 DSH。相关配置见[快速开始](#快速开始)。
 
 ## 目录
 
@@ -59,16 +73,19 @@
 
 ### 1. 连接电脑上的 DSH（推荐）
 
-**方式 A：通过 Xcodex 远程连接（自动穿透内网）**
-1. 在电脑端安装 DSH 与远程插件并登录你的 [Xcodex](https://xcodex.vip) 账号。
-2. 在手机端打开 Xagent，进入「切换主机 → 管理远程主机」或「设置 → 远程主机」，登录同一 Xcodex 账号（默认中转服务 `https://agent.xcodex.vip`），或直接扫描电脑端配对二维码并核对 48-bit 密钥指纹。
-3. 连接后自动按 **局域网 / WebRTC P2P → TURN → 中继** 顺序选择最优路径，全程 `Noise_IK_25519_ChaChaPoly_SHA256` 端到端加密。
+**方式 A · 通过 Xcodex 连接**
+
+1. 在电脑的 DSH 插件管理中输入 `https://github.com/XAgent-Xcoder/Xagent.git`，安装后重启 DSH。
+2. 打开桌面 Xagent 插件页并登录 Xcodex。在 Android 的「管理远程主机」里登录同一账号，默认服务是 [agent.xcodex.vip](https://agent.xcodex.vip)。也可以扫描电脑上的配对二维码并核对 48 位密钥指纹。
+3. 在手机上选择电脑和工作区，打开已有会话，或选一个可用 Agent 发起新任务。Claude Code 和 Codex 需要在电脑上先完成 CLI 配置。
+
+连接时会自动协商 LAN、WebRTC P2P、TURN 或中继，并使用 Noise IK 加密会话。选路与 SSH 的区别见[核心技术设计](#核心技术设计)。
 
 **方式 B：通过 SSH 连接**
 1. 电脑或服务器已安装 DSH（`npm i -g @deepseek-ai/dsh`）并开启 SSH。
 2. 在「管理远程主机」中添加 SSH 主机，支持密码或私钥认证、首次主机指纹确认与 SSH 压缩，可选 **托管启动**（自动拉起 `dsh web`）或 **只连接**（复用已有本地端口与启动令牌）。
 
-### 2. 在手机本机运行 DSH
+### 2. 在 Android 本机运行 DSH
 
 直接选择本机引擎即可在手机上解压并启动内置运行时（首次初始化完成后常驻前台服务，支持安全模式自动回退与非破坏性分层升级）。开启「设置 → 手机操控」并授予无障碍权限后，即可让本机 DSH 替你操作手机应用。
 
@@ -270,7 +287,7 @@ tooling/build-apk.sh
   - `packages/`：`dsh_client` 106 个、`dsh_remote` 33 个、`dsh_tavern` 228 个、以及对接真实 `openssh-server` 的 `dartssh2` 测试
   - `runtime/tests`：429 个 `.test.mjs`（含补丁链路、桥接守卫、宿主实测）
   - `services/share-worker/test` 50 个、`sdk/plugin-kit/test` 16 个、`tooling/test_*.py` 10 个、`market/test` 3 个
-- **CI 门禁（`.github/workflows/ci.yml`）**：PR 按路径过滤增量运行，推送 `main` 运行全量（Flutter 3 分片 + 钉死字体的黄金图比对、Dart 包、Runtime 补丁与真实桥接、Android Gradle 单测、生成物同步检查），统一汇总到 `CI OK`。另有 `runtime.yml` 构建并校验运行时产物、`pr-gate.yml` 自动处理外部 PR。
+- **CI 门禁（`.github/workflows/ci.yml`）**：同仓 PR 按路径过滤增量运行，推送 `main` 运行全量（Flutter 3 分片 + 钉死字体的黄金图比对、Dart 包、Runtime 补丁与真实桥接、Android Gradle 单测、生成物同步检查），统一汇总到 `CI OK`。另有 `runtime.yml` 构建并校验运行时产物。
 - **发版工程（`tooling/`、`docs/release.md`）**：
   - **可读单调构建号**（`tooling/build_number.py`）：按固定 UTC+8 分钟生成 `(year - 2026) * 10^8 + MMDDhhmm`，开发包与正式包共享单调序列，支持 `--decode` 反查构建时间。
   - **产物完整性门禁**：构建前由 `check_runtime_bundle.py` 校验 `manifest.json`、层哈希与 4 个必需 JNI 库；构建后由 `check_apk_jni.py` 解析 `classes*.dex` 确保 R8 未误删 ONNX Runtime JNI 类；发版签名强制验证 v1/v2/v3 签名。
@@ -325,4 +342,4 @@ python3 app/tool/guide_sync.py --check
 - **衍生发布要求**：公开发布衍生版本前，请按上游 fork 条款联系原作者，并在仓库说明、应用「关于」页和发布页保留主仓库与作者署名。
 - **匿名使用统计**：Release 构建默认向 `https://agent.xcodex.vip/api/usage/v1` 上报匿名使用统计（Debug 构建默认关闭）；自定义构建可通过 `--dart-define=DSH_USAGE_ENDPOINT=<URL>` 指定上报端点。
 - **端到端加密与安全披露**：远程连接走 Noise IK 端到端加密；托管分享链接在手机端以 AES-256-GCM 加密（密钥仅在 `#k=` 片段中，不发送给服务器）；凭据存放于 Android Keystore，日志自动脱敏。发现安全漏洞请按 [SECURITY.md](SECURITY.md) 通过 GitHub Security Advisories 私密报告，切勿在公开 Issue 中贴出凭据或原始诊断包。
-- **反馈与参与**：Android 客户端的问题与建议可提交到 [GitHub Issues](https://github.com/XAgent-Xcoder/Xagent-Android/issues)。本仓库暂不接受外部 Pull Request（由 `.github/workflows/pr-gate.yml` 自动关闭）。
+- **反馈与参与**：Android 客户端的问题与建议可提交到 [GitHub Issues](https://github.com/XAgent-Xcoder/Xagent-Android/issues)。欢迎提交 Pull Request，文档、翻译、测试、修复和功能改进都欢迎。 [贡献指南](CONTRIBUTING.md)
