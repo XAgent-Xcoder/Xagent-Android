@@ -23,6 +23,10 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
+<p align="center">
+  <a href="docs/assets/readme/cross-device-sync.png"><img src="docs/assets/readme/cross-device-sync.png" width="100%" alt="Cross-device workflow on desktop DSH, iPhone, and Android"></a>
+</p>
+
 ## Start on your computer, continue on your phone
 
 ### Open the same conversation on all three devices
@@ -33,9 +37,19 @@ Install the Xagent plugin in desktop DeepSeek Harness, then select the same comp
 
 Choose the devices and events to notify in the desktop plugin, and allow notifications for Xagent on Android. Once configured, background notifications are delivered through FCM. Tap an approval, question, or completion notification to return to the original host and conversation.
 
+<p align="center">
+  <a href="docs/assets/readme/android-execution-and-delivery.png"><img src="docs/assets/readme/android-execution-and-delivery.png" width="100%" alt="Execution trace, permission approval, and file preview on Android"></a>
+</p>
+
 ### Track progress from the system task card
 
 The Android task card shows states such as running, waiting for approval, and waiting for an answer. On eligible Android 16 devices, Live Updates can surface the current state in the status bar. Some manufacturers provide their own capsule presentation. Use the notification shade to open the task card. [Android Live Updates documentation](https://developer.android.com/develop/ui/views/notifications/live-update)
+
+<p align="center">
+  <a href="docs/assets/readme/android-live-updates.jpg"><img src="docs/assets/readme/android-live-updates.jpg" width="100%" alt="Illustration of Android Live Updates, Lock Screen, and notifications"></a>
+</p>
+
+<p align="center"><sub>Presentation depends on the device, Android version, and notification settings.</sub></p>
 
 Android can also run DSH locally with its bundled runtime. See [Quick Start](#quick-start).
 

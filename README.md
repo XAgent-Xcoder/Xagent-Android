@@ -23,6 +23,10 @@
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
+<p align="center">
+  <a href="docs/assets/readme/cross-device-sync.png"><img src="docs/assets/readme/cross-device-sync.png" width="100%" alt="桌面 DSH、iPhone 与 Android 的跨端协作示意"></a>
+</p>
+
 ## 从电脑开始，在手机继续
 
 ### 三端打开同一条会话
@@ -33,9 +37,19 @@
 
 在桌面 Xagent 插件里选择要通知的设备和事件，并在 Android 上允许 Xagent 发通知。配置完成后，后台通知经 FCM 投递。待审批、待回答或任务完成时，可以点通知回到原主机和会话。
 
+<p align="center">
+  <a href="docs/assets/readme/android-execution-and-delivery.png"><img src="docs/assets/readme/android-execution-and-delivery.png" width="100%" alt="在 Android 查看执行轨迹、处理权限审批和预览交付文件"></a>
+</p>
+
 ### 从通知栏查看任务进度
 
 Android 的任务卡可显示运行中、待审批、待回答等状态。系统和设置允许时，Android 16 Live Updates 可在状态栏显示实时状态，支持的厂商系统也可能显示自己的胶囊样式。通知栏是查看任务卡的入口。 [Android Live Updates 说明](https://developer.android.com/develop/ui/views/notifications/live-update)
+
+<p align="center">
+  <a href="docs/assets/readme/android-live-updates.jpg"><img src="docs/assets/readme/android-live-updates.jpg" width="100%" alt="Android 实时任务胶囊、锁屏与通知栏示意"></a>
+</p>
+
+<p align="center"><sub>界面样式以系统版本、机型和通知设置为准。</sub></p>
 
 手机也可以用内置运行时独立运行 DSH。相关配置见[快速开始](#快速开始)。
 
