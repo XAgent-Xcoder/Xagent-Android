@@ -132,53 +132,15 @@ Android 的任务卡可显示运行中、待审批、待回答等状态。系统
 
 ### 容器视图（C4 Container）
 
-```mermaid
-flowchart LR
-    user([用户]) --> app
-
-    subgraph phone["Android 手机（com.xcoder.xagent）"]
-        app["Flutter App<br/>app/lib（Riverpod 状态 + 原生 UI）"]
-        client["dsh_client（纯 Dart）<br/>HTTP RPC + WS Mux + watch()"]
-        remote["dsh_remote + dartssh2<br/>Noise IK · WebRTC · Relay · SSH"]
-        native["Android 原生宿主（Kotlin）<br/>27 个插件 · 运行时看护 · 手机操控"]
-        engine["本机 DSH 引擎 dsh web<br/>+ dsh-go-bridge（/dsh-go/v1/*）<br/>PRoot / Direct / tawcroot"]
-    end
-
-    relay["Xcodex 远程中转<br/>agent.xcodex.vip<br/>信令 · TURN · 中继 · 分享 · 更新回落"]
-    host["电脑上的 DSH 主机<br/>dsh web + remote 插件 / SSH"]
-    llm["模型服务<br/>Xcodex（xcodex.vip）· DeepSeek · 自定义"]
-
-    app --> client
-    app --> remote
-    app <-->|"Platform Channels"| native
-    native -->|"启动 · 监控 · 凭据注入"| engine
-    client -->|"本机 127.0.0.1 HTTP/WS"| engine
-    remote -->|"Noise IK 端到端加密（WebRTC/Relay）"| relay
-    relay <-->|"信令 / 密文中继"| host
-    remote -.->|"P2P / LAN / SSH 隧道"| host
-    app -->|"AES-256-GCM 分享 · 工坊 · 更新"| relay
-    engine --> llm
-    host --> llm
-```
+<p align="center">
+  <a href="docs/assets/readme/android-container-architecture.jpg"><img src="docs/assets/readme/android-container-architecture.jpg" width="100%" alt="Android 容器视图，展示 Flutter、原生宿主、本机 DSH 引擎和远程主机"></a>
+</p>
 
 ### 一次对话与审批的数据流
 
-```mermaid
-sequenceDiagram
-    participant UI as Flutter UI / ChatState
-    participant C as DshClient + DshMux
-    participant T as 本机 127.0.0.1 / Noise IK 隧道 / SSH
-    participant E as DSH 引擎（dsh web）
-
-    UI->>C: prompt(sessionId, text, requestId=UUIDv4)
-    C->>T: POST /api/session/prompt（RPC 信封，幂等去重）
-    T->>E: 转发请求
-    E-->>C: WS /api/remote.mux $events（世代快照 + 连续 seq 增量）
-    C-->>UI: ChatTranscript.apply() → 流式渲染
-    E-->>C: approval/request 或 user-questions/request（eventId）
-    UI->>C: 用户审批 / 回答
-    C->>E: $events/result（绑定当前 clientId，断线按 eventId 重投不重放）
-```
+<p align="center">
+  <a href="docs/assets/readme/android-prompt-approval-flow.jpg"><img src="docs/assets/readme/android-prompt-approval-flow.jpg" width="100%" alt="Android 对话与审批数据流，展示 Flutter、DshClient / DshMux、传输与 DSH 引擎之间的消息"></a>
+</p>
 
 ---
 

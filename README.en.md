@@ -132,53 +132,15 @@ In the active host's model settings:
 
 ### Container View (C4 Container)
 
-```mermaid
-flowchart LR
-    user([User]) --> app
-
-    subgraph phone["Android Phone (com.xcoder.xagent)"]
-        app["Flutter App<br/>app/lib (Riverpod state + native UI)"]
-        client["dsh_client (pure Dart)<br/>HTTP RPC + WS Mux + watch()"]
-        remote["dsh_remote + dartssh2<br/>Noise IK · WebRTC · Relay · SSH"]
-        native["Android Native Host (Kotlin)<br/>27 plugins · runtime supervisor · phone control"]
-        engine["Local DSH Engine dsh web<br/>+ dsh-go-bridge (/dsh-go/v1/*)<br/>PRoot / Direct / tawcroot"]
-    end
-
-    relay["Xcodex Remote Relay<br/>agent.xcodex.vip<br/>signaling · TURN · relay · sharing · update fallback"]
-    host["DSH on Your Computer<br/>dsh web + remote plugin / SSH"]
-    llm["Model Services<br/>Xcodex (xcodex.vip) · DeepSeek · Custom"]
-
-    app --> client
-    app --> remote
-    app <-->|"Platform Channels"| native
-    native -->|"launch · supervise · inject credentials"| engine
-    client -->|"local 127.0.0.1 HTTP/WS"| engine
-    remote -->|"Noise IK E2EE (WebRTC/Relay)"| relay
-    relay <-->|"signaling / ciphertext relay"| host
-    remote -.->|"P2P / LAN / SSH tunnel"| host
-    app -->|"AES-256-GCM share · workshop · updates"| relay
-    engine --> llm
-    host --> llm
-```
+<p align="center">
+  <a href="docs/assets/readme/android-container-architecture.jpg"><img src="docs/assets/readme/android-container-architecture.jpg" width="100%" alt="Android container architecture showing Flutter, the native host, the local DSH engine, and the remote host"></a>
+</p>
 
 ### Prompt & Approval Data Flow
 
-```mermaid
-sequenceDiagram
-    participant UI as Flutter UI / ChatState
-    participant C as DshClient + DshMux
-    participant T as Local 127.0.0.1 / Noise IK Tunnel / SSH
-    participant E as DSH Engine (dsh web)
-
-    UI->>C: prompt(sessionId, text, requestId=UUIDv4)
-    C->>T: POST /api/session/prompt (RPC envelope, idempotent dedup)
-    T->>E: forward request
-    E-->>C: WS /api/remote.mux $events (generation snapshot + contiguous seq deltas)
-    C-->>UI: ChatTranscript.apply() → streaming render
-    E-->>C: approval/request or user-questions/request (eventId)
-    UI->>C: user approval / answer
-    C->>E: $events/result (tagged with clientId; redelivered on reconnect without replay)
-```
+<p align="center">
+  <a href="docs/assets/readme/android-prompt-approval-flow.jpg"><img src="docs/assets/readme/android-prompt-approval-flow.jpg" width="100%" alt="Android prompt and approval sequence across Flutter, DshClient / DshMux, transport, and the DSH engine"></a>
+</p>
 
 ---
 
