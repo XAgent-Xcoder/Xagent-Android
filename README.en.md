@@ -2,360 +2,327 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
+<h1 align="center">Xagent</h1>
+
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-en-dark.webp">
-    <img src="docs/assets/hero-en-light.webp" alt="DSH Go: DeepSeek Harness, in your pocket" width="100%">
-  </picture>
+  Native Android client for DeepSeek Harness (DSH): connect remotely to DSH on your computer from anywhere, or run the full DSH engine locally on your phone with on-device phone control.
 </p>
 
 <p align="center">
-  A mobile client for DeepSeek Harness. Android is released; iOS is in development and device testing, and currently needs a Mac build signed with your own team (<a href="app/ios/README.md">iOS project</a> · <a href="docs/architecture.md">architecture</a>).
-</p>
-
-<p align="center">
-  <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Android 8+" src="https://img.shields.io/badge/Android-8%2B-4B67B4?style=flat-square&logo=android&logoColor=white&labelColor=2B3245"></a>
+  <a href="https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest"><img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B%20(arm64)-4B67B4?style=flat-square&logo=android&logoColor=white&labelColor=2B3245"></a>
+  <a href="https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest"><img alt="Latest Release" src="https://img.shields.io/badge/release-v1.1.2-4B67B4?style=flat-square&labelColor=2B3245"></a>
   <a href="LICENSE"><img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="https://forum.dshtui.com"><img alt="Forum" src="https://img.shields.io/badge/forum-forum.dshtui.com-4B67B4?style=flat-square&labelColor=2B3245"></a>
-  <a href="https://qm.qq.com/q/OEy2RqZnqY"><img alt="QQ group 1132118290" src="https://img.shields.io/badge/QQ%20group-1132118290-4B67B4?style=flat-square&logo=tencentqq&logoColor=white&labelColor=2B3245"></a>
+  <a href="https://xcodex.vip"><img alt="Xcodex" src="https://img.shields.io/badge/Xcodex-xcodex.vip-4B67B4?style=flat-square&labelColor=2B3245"></a>
 </p>
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/319451"><img src="https://trendshift.io/api/badge/trendshift/repositories/319451/daily" alt="DSH Go: #1 on Trendshift's all-language daily ranking (2026-10-30)" width="250" height="55"></a><br>
-  <sub>#1 on Trendshift's all-language daily ranking · 2026-10-30</sub>
-</p>
+---
 
-<br>
+**Xagent** currently targets **Android** (Android 8.0+, `minSdk 26`, `arm64-v8a`; HarmonyOS host directories are retained in the repository for future work).
 
-<h3 align="center">Deepy and Whale girl keep you company</h3>
+- **Primary workflow — remote connection to DSH on your computer.** Sign in with your [Xcodex](https://xcodex.vip) account to connect via the remote relay at [agent.xcodex.vip](https://agent.xcodex.vip) (auto-selecting LAN / WebRTC P2P / TURN / Relay) or over an SSH tunnel to `dsh web`, with end-to-end encryption.
+- **Local engine & phone control.** Ships a complete Ubuntu + Node.js + Python + DSH runtime inside the Android app so it works standalone without a computer, and lets DSH inspect the screen, tap, type, or run tasks on a background virtual display under explicit permissions and hard safety guards. Open to all users.
+- **Flexible model access.** Connect [Xcodex](https://xcodex.vip) models, DeepSeek accounts / API keys, ChatGPT / Claude subscriptions, or any OpenAI Chat Completions / OpenAI Responses / Anthropic Messages compatible endpoint.
 
-<p align="center">They code, flip, wave and nap along with DSH, and can follow you to the home screen.</p>
+---
 
-<p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-deepy-typing-en-dark.gif"><img src="docs/assets/pet-deepy-typing-en-light.gif" width="168" alt="Deepy coding"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-deepy-happy-en-dark.gif"><img src="docs/assets/pet-deepy-happy-en-light.gif" width="168" alt="Deepy done"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-deepy-notification-en-dark.gif"><img src="docs/assets/pet-deepy-notification-en-light.gif" width="168" alt="Deepy needs you"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-deepy-sleeping-en-dark.gif"><img src="docs/assets/pet-deepy-sleeping-en-light.gif" width="168" alt="Deepy asleep"></picture>
-</p>
+## Contents
 
-<p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-girl-typing-en-dark.gif"><img src="docs/assets/pet-girl-typing-en-light.gif" width="168" alt="Whale girl coding"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-girl-happy-en-dark.gif"><img src="docs/assets/pet-girl-happy-en-light.gif" width="168" alt="Whale girl done"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-girl-notification-en-dark.gif"><img src="docs/assets/pet-girl-notification-en-light.gif" width="168" alt="Whale girl needs you"></picture> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pet-girl-sleeping-en-dark.gif"><img src="docs/assets/pet-girl-sleeping-en-light.gif" width="168" alt="Whale girl asleep"></picture>
-</p>
-
-<br>
-
-<a id="download"></a>
-<h3 align="center">Download DSH Go</h3>
-
-<p align="center">Get the latest APK from GitHub Releases or the download page at go.dshtui.com. Most phones need the arm64 package.</p>
-
-<p align="center">
-  <a href="https://github.com/ccch1mneyyy/dsh-go/releases/latest"><img alt="Download from GitHub Releases" src="https://img.shields.io/badge/GitHub%20Releases-Download%20APK-4B67B4?style=for-the-badge&logo=github&logoColor=white&labelColor=2B3245"></a>&emsp;<a href="https://go.dshtui.com/download"><img alt="Download from go.dshtui.com" src="https://img.shields.io/badge/go.dshtui.com-Download%20page-4B67B4?style=for-the-badge&labelColor=2B3245"></a>
-</p>
-
-<p align="center">
-  <b>Thank you for supporting DSH Go! The download page currently provides Android APKs. iOS is still in development and device testing, with no public install package yet; HarmonyOS work continues too.</b>
-</p>
-
-<p align="center">
-  <a href="https://github.com/ccch1mneyyy/dsh-go/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ccch1mneyyy/dsh-go?style=flat-square&logo=github&label=Star&color=4B67B4&labelColor=2B3245"></a>
-</p>
-
-<p align="center">
-  <sub>New here? Start with the <a href="docs/guide/README.md">user guide</a>, and bring questions to the <a href="#community">forum and QQ group</a>.</sub><br>
-  <sub>An early test build signed with a different key can't be updated in place: uninstall it first, which clears your chats, the Linux environment and settings.</sub>
-</p>
-
-<br>
-
-<h3 align="center">Runs on your phone. Drives your computer.</h3>
-
-<p align="center">A Linux environment built in, no root and no Termux. Switch to the DSH on your computer in one tap.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-remote-en-dark.webp">
-    <img src="docs/assets/f-remote-en-light.webp" width="100%" alt="A chat on the phone, the host switcher, a chat on the computer">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">Chime in, interrupt, stay tidy</h3>
-
-<p align="center">Send a message while DSH is replying, and tap "Send now" whenever you like. Finished steps fold into one line.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-steer-en-dark.webp">
-    <img src="docs/assets/f-steer-en-light.webp" width="100%" alt="A queued message during a reply; the folded process after it">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">Native, with the web interface one tap away</h3>
-
-<p align="center">Switch between the native app and the official web interface on the same chat. It reopens in whichever you used last.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-web-en-dark.webp">
-    <img src="docs/assets/f-web-en-light.webp" width="100%" alt="The same chat in the native and the web interface">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">Share cards, replays and links</h3>
-
-<p align="center">Turn a reply into a share card. Share a whole chat as a link that replays in any browser, end-to-end encrypted.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-share-en-dark.webp">
-    <img src="docs/assets/f-share-en-light.webp" width="100%" alt="A share card, a chat replay and the list of shared links">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">Landscape and tablets</h3>
-
-<p align="center">New layouts for landscape phones and tablets: the sidebar stays, content stays centered, the keyboard never crowds.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-adaptive-en-dark.webp">
-    <img src="docs/assets/f-adaptive-en-light.webp" width="100%" alt="A tablet and a phone on its side">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">Colors and home screen icons</h3>
-
-<p align="center">Six accent colors, your wallpaper's, or your own. Four home screen icons and three icon styles.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-theme-en-dark.webp">
-    <img src="docs/assets/f-theme-en-light.webp" width="100%" alt="Theme settings and two accent colors">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">English and 中文</h3>
-
-<p align="center">The whole app speaks both. It follows your system, or pick one in Settings.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-lang-dark.webp">
-    <img src="docs/assets/f-lang-light.webp" width="100%" alt="The same chat in Chinese and in English">
-  </picture>
-</p>
-
-<br>
-
-<h3 align="center">Phone control</h3>
-
-<p align="center">DSH reads the screen and taps for you. Sensitive actions stay with you by default; understand the risks before relaxing app rules or lifting limits.</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/f-phone-en-dark.webp">
-    <img src="docs/assets/f-phone-en-light.webp" width="100%" alt="Phone control and its confirmation modes">
-  </picture>
-</p>
-
-<br>
-
-## Features
-
-DSH Go combines a chat interface, an on-device runtime and remote connections. It is a third-party project built on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). The DSH engine runs on your phone; model requests are still handled by the model provider you configure.
-
-- **On-device runtime:** install Ubuntu, Node.js and DSH from the app without Root or a separate Termux installation.
-- **Remote connections:** use DSH on a computer or server through SSH or [DSHarness Remote](https://github.com/liguobao/ds-harness-remote), developed by Li Guobao (liguobao).
-- **Chat and tools:** switch models, send images, use voice input, and respond to tool approvals and questions. Chat and web interfaces are available.
-- **Plugin interfaces:** use native tool cards, forms and panels from plugins adapted for DSH Go. This repository includes an SDK, guides and examples.
-- **Phone control:** after you enable the required permissions, let the local engine read the screen, tap and type. You can stop it at any time.
-- **Sharing and appearance:** share, export and replay conversations, and customize themes, icons and pets.
-
-Capabilities depend on the host and connection. DSHarness Remote currently accepts image attachments only, does not open the web interface inside the app, limits plugin management to enabling or disabling plugins, and does not support DS Bot or conversation-log export. See [Engine and remote hosts](docs/guide/en/03-engine-hosts.md).
-
-## Install
-
-Installation requires Android 8.0 (API 26) or later. The **arm64** package on the Releases page is for typical 64-bit Android phones; the x64 package for x86_64 devices and emulators is under “Other builds” at the end of the release notes. This repository has no 32-bit ARM build.
-
-1. Download the APK for your device architecture from [GitHub Releases](https://github.com/ccch1mneyyy/dsh-go/releases/latest) or the [download page](https://go.dshtui.com/download), and follow Android's prompt to allow that installation source.
-2. On first launch, choose an on-device runtime or a remote host.
-3. Configure a model and its credentials for the selected host, then start a conversation. Some remote providers must be configured on the host itself.
-
-A remote-only setup does not need a local runtime on the phone. Phone control works with the local engine outside safe mode and requires permissions such as Accessibility, as explained in the app. Non-disruptive mode additionally requires Android 14 or later and Shizuku or self-ADB. Follow the [user guide](docs/guide/README.md) for setup.
-
-The local engine uses compatible PRoot startup by default. Direct startup is off by default in Developer options; see [Troubleshooting](docs/guide/en/11-faq.md) for compatibility and fallback behavior. The current Android build targets APK sideloading, not Google Play distribution.
-
-## Data and permissions
-
-Model requests go to the provider you configure. During phone-control tasks, relevant screen text may be sent to the model, and vision-capable models may receive screenshots. Read the app's permission disclosure before enabling the feature.
-
-“Send anonymous usage statistics” is on by default. You can turn it off during onboarding or in Settings → Privacy and sharing. See [Troubleshooting](docs/guide/en/11-faq.md) for the fields collected and what happens when it is disabled. Review content before sharing it; recipients can save a copy of a shared link or file's contents.
-
-## Risks and disclaimer
-
-DSH Go is an unofficial community project. It is not affiliated with, endorsed by, or a representative of DeepSeek. Before using it, please understand:
-
-- **AI is fallible:** answers, code and actions may be wrong, and malicious instructions in web pages, messages or files may mislead it. Verify important results; do not rely solely on AI output for high-stakes medical, legal or investment decisions.
-- **Tools have real effects:** commands and file changes on local or remote hosts, as well as phone control, may cause data loss, privacy breaches, or harm to accounts, funds or devices. Skipping confirmations, relaxing app rules or lifting limits reduces safeguards; confirmation and blocking mechanisms cannot eliminate all risks. Keep default protections, grant only necessary permissions, and avoid lifting limits on devices holding payment or banking details. See the [phone-control guide](docs/guide/en/04-phone-control.md).
-- **Third-party services and costs:** models, remote hosts and plugins operate under their own terms. Data handling, availability and charges depend on the services and configuration you choose. Running locally does not mean the model is offline or that data never leaves the device.
-- **Take precautions:** back up important data, connect only to trusted hosts, install only trusted plugins, and monitor model usage and costs. Do not leave AI unattended on irreversible or high-risk tasks.
-- **No warranty and limits of liability:** to the extent permitted by applicable law, the software is provided “as is,” without guarantees of accuracy, continuous availability or fitness for a particular purpose. See sections 15–17 of [LICENSE](LICENSE) for warranty disclaimers and liability limits. This notice does not exclude or limit liability that cannot legally be excluded or limited, or reduce your statutory rights.
-
-## FAQ
-
-<details>
-<summary><b>Is this an official DeepSeek app?</b></summary>
-<br>
-
-No. DSH Go is an unofficial client made by the community, built on the open-source [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). DSH itself runs on your phone; model requests go to the provider you configure, so it needs a connection and bills your account with that provider.
-
-</details>
-
-<details>
-<summary><b>Is it safe?</b></summary>
-<br>
-
-The local web interface only answers to the app itself. Shared links are end-to-end encrypted: the key lives only in the link, and the server never sees the content, but anyone with the complete link can read and save it. Phone control retains sensitive-action protections by default; relaxing app rules or using “Lift limits” reduces those protections. Safeguards cannot guarantee zero risk. See [Risks and disclaimer](#risks-and-disclaimer) and the [phone-control guide](docs/guide/en/04-phone-control.md).
-
-</details>
-
-<details>
-<summary><b>Will the system kill it in the background?</b></summary>
-<br>
-
-Some battery savers hold apps back. When that happens, DSH Go tells you and opens the right setting, on vivo, Xiaomi, Huawei, Honor and OPPO.
-
-</details>
-
-<details>
-<summary><b>What phone do I need?</b></summary>
-<br>
-
-Android 8 or later. On a phone, download the package on the Releases page; the x86_64 build for emulators is under “Other builds” at the end of the release notes. Running DSH on the phone needs the built-in environment, so keep about 1 GB free; connecting to DSH on a computer or server doesn't.
-
-</details>
-
-<details>
-<summary><b>Is it open source?</b></summary>
-<br>
-
-Yes. The code is in this repository under [AGPL-3.0](LICENSE); `sdk/` and `examples/` are MIT. The DSH Go name and logo, and the mascots Deepy and Whale girl, are not covered by the open-source license; see [ASSETS.md](ASSETS.md). Credit requirements for forks and redistributed builds are in [License scope and redistribution](#license-scope-and-redistribution).
-
-</details>
-
-## Build from source
-
-The following workflow targets **Linux x86_64**. The toolchain script currently defaults to JDK 17, Flutter 3.47.7 and the Android SDK/NDK. The app requires Dart `^3.13.5`. Prepare Bash, Git, curl, tar, unzip, xz, Python 3, zstd (for unpacking zstd-compressed deb archives when Python does not provide `compression.zstd`), file and standard GNU utilities. Resolving Ubuntu package locks again also requires gpgv.
-
-Start with the complete source tree and project assets. Fonts, images and other files declared in `app/pubspec.yaml` are build inputs. The following script generates the runtime bundle.
-
-```bash
-git clone https://github.com/ccch1mneyyy/dsh-go.git
-cd dsh-go
-
-bash tooling/setup-toolchain.sh
-source tooling/env.sh
-flutter --version
-java -version
-
-bash runtime/build-runtime.sh arm64-v8a
-DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f arm64 --keep-daemon
+- [Download & Install](#download--install)
+- [Quick Start](#quick-start)
+- [Core Features](#core-features)
+- [System Architecture](#system-architecture)
+- [Core Technical Design](#core-technical-design)
+  - [1. Client Protocol & Multiplexing (dsh_client)](#1-client-protocol--multiplexing-dsh_client)
+  - [2. End-to-End Encrypted Remote Transport (dsh_remote & SSH)](#2-end-to-end-encrypted-remote-transport-dsh_remote--ssh)
+  - [3. Android On-Device Engine Runtime & Three Launch Modes](#3-android-on-device-engine-runtime--three-launch-modes)
+  - [4. Zero-Fuzz Patch System & Host Bridge (runtime)](#4-zero-fuzz-patch-system--host-bridge-runtime)
+  - [5. Phone Control & Multi-Layer Safety Guards](#5-phone-control--multi-layer-safety-guards)
+- [Repository Layout & Architectural Boundaries](#repository-layout--architectural-boundaries)
+- [Build from Source (Android)](#build-from-source-android)
+- [Engineering Quality & Release Pipeline](#engineering-quality--release-pipeline)
+- [Plugin SDK & Ecosystem](#plugin-sdk--ecosystem)
+- [Documentation](#documentation)
+- [Upstream, Security, License & Feedback](#upstream-security-license--feedback)
+
+---
+
+## Download & Install
+
+Download `xagent-<version>-arm64.apk` from [GitHub Releases](https://github.com/XAgent-Xcoder/Xagent-Android/releases/latest) (v1.1.2 is ~220 MiB, including the full offline runtime).
+
+- **Requirements**: Android 8.0 (API 26) or newer, ARM64 device (`x86_64` is available for emulator builds).
+- **In-app updates**: Check under **Settings → About**. Uses GitHub Releases first with fallback to [agent.xcodex.vip](https://agent.xcodex.vip), verifies SHA-256, applies `DSHDLT01` binary delta patches when available, and supports standard, Shizuku, or self-ADB installation.
+
+---
+
+## Quick Start
+
+### 1. Connect to DSH on Your Computer (Recommended)
+
+**Option A — Xcodex Remote Connection (NAT traversal)**
+1. Install DSH and the remote plugin on your computer and sign in with your [Xcodex](https://xcodex.vip) account.
+2. Open Xagent on Android, go to **Switch Host → Manage Remote Hosts** (or **Settings → Remote Hosts**), and sign in with the same Xcodex account (default relay `https://agent.xcodex.vip`), or scan the computer's pairing QR code and verify the 48-bit key fingerprint.
+3. Xagent negotiates **LAN / WebRTC P2P → TURN → Relay** automatically, end-to-end encrypted with `Noise_IK_25519_ChaChaPoly_SHA256`.
+
+**Option B — SSH Host**
+1. Ensure DSH (`npm i -g @deepseek-ai/dsh`) and SSH are available on your computer or server.
+2. Add an SSH host under **Manage Remote Hosts** with password or private key auth, first-contact host fingerprint verification, and SSH compression. Choose **Managed launch** (starts `dsh web`) or **Attach only** (tunnels to an existing port and launch token).
+
+### 2. Run DSH Locally on Your Phone
+
+Select the local engine to extract and start the bundled runtime on-device (supervised by a foreground service with automatic safe-mode fallback and non-destructive layered upgrades). Enable **Settings → Phone Control** and grant Accessibility permission to let the local DSH operate apps on your phone.
+
+### 3. Configure Models (Xcodex / DeepSeek / Custom)
+
+In the active host's model settings:
+- **Xcodex models**: Get your model endpoint and key from [xcodex.vip](https://xcodex.vip) and add it as a compatible provider.
+- **DeepSeek & subscriptions**: Sign in with a DeepSeek account or API key (with live balance checks), or use ChatGPT / Claude subscriptions when supported by the engine.
+- **Custom providers**: Supports OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages protocols, with model discovery and per-model context window (32K–1M), max output, vision, and reasoning-effort settings.
+
+---
+
+## Core Features
+
+| Area | Capabilities | Primary Code |
+|---|---|---|
+| **Chat & Approvals** | Streaming chat, up to 9 attachments (200 MB/file), slash commands (`/compact`, `/export`, `/plan`, `/goal`, `/permission`, `/model`), `@` file/chat references, steer/interrupt/queue while generating, fork/resend, folder/pin/archive/permanent-delete sessions, and explicit approval cards for tools and schedules | `app/lib/ui/chat/` `app/lib/ui/session/` |
+| **Multi-Host & Workspaces** | Switch between local engine, Xcodex remote hosts, and SSH hosts; per-host workspace directory management and file/artifact browsing | `app/lib/remote/` `app/lib/ui/workspace/` `app/lib/ui/files/` |
+| **Phone Control (Android)** | Accessibility tree + on-device ML Kit OCR + optional Shizuku/self-ADB shell + "Do Not Disturb" background virtual display; tiered confirmations, per-app rules (banking/payment blocked by default, WeChat step-by-step), hard guards for passwords/OTPs/system settings (1.5 s hold to unlock), auto-stop on screen-off or 3 min idle, and instant floating capsule stop | `app/lib/phone/` `app/android/.../phone/` |
+| **Multi-Agent & Terminal** | Sub-agent tree tracking, host-side Agent Teams (members, task board with write-scope overlap alerts, inter-agent messages), and persistent multi-tab interactive terminal with touch modifier bar | `app/lib/ui/agents/` `app/lib/ui/terminal/` |
+| **Schedules & Web Mode** | One-off or recurring host-timezone scheduled prompts (mandatory per-task authorization); mobile-adapted embedded DSH Web UI with state-preserving native↔web switching (local & SSH hosts) | `app/lib/ui/web/` `docs/guide/en/18-schedules.md` |
+| **Voice & Notifications** | Streaming speech-to-text (DeepSeek, offline on-device Sherpa-ONNX, system, or cloud), TTS read-aloud, and hands-free barge-in voice calls; Android 16 Live Updates, HyperOS/ColorOS/MagicOS semantic-color capsules, and FCM offline push | `app/lib/speech/` `app/lib/voice/` `app/lib/notify/` |
+| **Sharing & Replay** | Hosted links (`https://agent.xcodex.vip/c/<id>#k=<key>`) encrypted client-side with AES-256-GCM (key kept strictly in `#k=`, auto-redacting credentials), share codes, image/HTML/Markdown exports, and in-app replay & continue | `app/lib/share_hosted/` `app/lib/share_code/` |
+| **Plugins, Workshop & RP** | Plugin marketplace (official/adapted tiers, npm digest check, risk labels), Creative Workshop for community pixel pets & Live2D companions, DS Bots group chats, standalone SillyTavern 1.19-compatible RP engine (`dsh_tavern`), floating pets, and Live2D Companion Room | `app/lib/plugins/` `app/lib/workshop/` `packages/dsh_tavern/` `app/lib/companion/` |
+| **Appearance & i18n** | Light/dark themes, Material You dynamic colors, custom splash/wallpapers, custom GLSL fragment shaders (`app/shaders/fx/`); full Simplified Chinese and English localization (8,339 keys) | `app/lib/ui/theme/` `app/lib/l10n/` |
+
+---
+
+## System Architecture
+
+### Container View (C4 Container)
+
+```mermaid
+flowchart LR
+    user([User]) --> app
+
+    subgraph phone["Android Phone (com.xcoder.xagent)"]
+        app["Flutter App<br/>app/lib (Riverpod state + native UI)"]
+        client["dsh_client (pure Dart)<br/>HTTP RPC + WS Mux + watch()"]
+        remote["dsh_remote + dartssh2<br/>Noise IK · WebRTC · Relay · SSH"]
+        native["Android Native Host (Kotlin)<br/>27 plugins · runtime supervisor · phone control"]
+        engine["Local DSH Engine dsh web<br/>+ dsh-go-bridge (/dsh-go/v1/*)<br/>PRoot / Direct / tawcroot"]
+    end
+
+    relay["Xcodex Remote Relay<br/>agent.xcodex.vip<br/>signaling · TURN · relay · sharing · update fallback"]
+    host["DSH on Your Computer<br/>dsh web + remote plugin / SSH"]
+    llm["Model Services<br/>Xcodex (xcodex.vip) · DeepSeek · Custom"]
+
+    app --> client
+    app --> remote
+    app <-->|"Platform Channels"| native
+    native -->|"launch · supervise · inject credentials"| engine
+    client -->|"local 127.0.0.1 HTTP/WS"| engine
+    remote -->|"Noise IK E2EE (WebRTC/Relay)"| relay
+    relay <-->|"signaling / ciphertext relay"| host
+    remote -.->|"P2P / LAN / SSH tunnel"| host
+    app -->|"AES-256-GCM share · workshop · updates"| relay
+    engine --> llm
+    host --> llm
 ```
 
-The toolchain script downloads the SDK/NDK and emulator images and runs Android SDK license acceptance. Its default location is `~/dev`; set `DEV_ROOT` to use a separate directory. The script reuses existing installations, so check their versions before building.
+### Prompt & Approval Data Flow
 
-The output is `app/build/app/outputs/flutter-apk/app-arm64-release.apk`. Runtime assembly uses the versions and verification data pinned in the repository and needs network access to download dependencies. `DSH_BETA_TOKEN_FILE=` leaves out the maintainer's beta-channel token. `--keep-daemon` preserves Gradle daemons, which is useful when working on other Android projects at the same time.
+```mermaid
+sequenceDiagram
+    participant UI as Flutter UI / ChatState
+    participant C as DshClient + DshMux
+    participant T as Local 127.0.0.1 / Noise IK Tunnel / SSH
+    participant E as DSH Engine (dsh web)
 
-For an x86_64 APK, generate its runtime first:
-
-```bash
-bash runtime/build-runtime.sh x86_64
-DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh -f x64 --keep-daemon
+    UI->>C: prompt(sessionId, text, requestId=UUIDv4)
+    C->>T: POST /api/session/prompt (RPC envelope, idempotent dedup)
+    T->>E: forward request
+    E-->>C: WS /api/remote.mux $events (generation snapshot + contiguous seq deltas)
+    C-->>UI: ChatTranscript.apply() → streaming render
+    E-->>C: approval/request or user-questions/request (eventId)
+    UI->>C: user approval / answer
+    C->>E: $events/result (tagged with clientId; redelivered on reconnect without replay)
 ```
 
-Without `app/android/key.properties`, a local release build uses debug signing. It cannot replace an official installation signed with a different key. Use a test device and preserve existing data; do not uninstall your daily-use app just to resolve a signing mismatch. Do not commit signing keys or their configuration.
+---
 
-To inspect APK build commands without building:
+## Core Technical Design
 
-```bash
-DSH_BETA_TOKEN_FILE= bash tooling/build-apk.sh --dry-run -f all
+### 1. Client Protocol & Multiplexing (`packages/dsh_client`)
+
+`dsh_client` is a pure-Dart client with zero Flutter dependency. A pluggable `DshCarrier` interface (`packages/dsh_client/lib/src/carrier.dart`) decouples application logic from transport so local `127.0.0.1`, Noise IK remote tunnels, and SSH port forwards all expose the exact same `DshClient`.
+
+- **Unary RPC + Multiplexed Streams**: Unary calls use `POST /api/<endpoint>` with a unified `client-request` / `server-response` envelope; streaming events run over WebSocket `/api/remote.mux`. Session auth mints a 30-day authority-bound cookie via `GET /?token=<launch>` with explicit `Host` validation and no `Origin`.
+- **Consistent `watch()` State Machine** (`session_api.dart`):
+  - Every follow generation begins with a `SessionSnapshotEvent`;
+  - Durable `SessionLogEvent` entries enforce strict `seq == previous + 1` continuity (duplicates are dropped; gaps trigger background `session/page` repair);
+  - Assistant-stream revision skips force a resync;
+  - Reconnect backoff spans `0.5s–10s` with `50%–100%` jitter, terminating after 6 consecutive failures/resyncs without a clean frame or snapshot; HTTP 401/403 halts in `unauthorized` until re-authentication.
+- **Idempotent Prompts & Approval Reconciliation**: `prompt()` tags each send with a UUIDv4 `requestId` echoed by the host for deduplication; pending approval/question requests deduplicate by `eventId` and reconcile across reconnects within a 3-second `hostRequestGrace` window without replaying settled decisions.
+
+### 2. End-to-End Encrypted Remote Transport (`packages/dsh_remote` & SSH)
+
+Built on the open [ds-harness-remote](https://github.com/liguobao/ds-harness-remote) protocol (MIT, 李国宝), `dsh_remote` implements a pure-Dart transport stack bridged to `DshCarrier` via `RemoteTunnelCarrier`:
+
+- **End-to-End Encryption**: **`Noise_IK_25519_ChaChaPoly_SHA256`** (Noise rev 34: X25519 + ChaCha20-Poly1305 + SHA-256). Pairing verifies a 48-bit hex identity fingerprint and pins the host public key; subsequent key changes fail closed with `PEER_IDENTITY_MISMATCH`. The relay (`https://agent.xcodex.vip`) sees only signaling metadata, presence, and ciphertext.
+- **Automatic Path Selection**: Attempts an ordered `flutter_webrtc` DataChannel (`dsh`, `RTCH`-chunked above 8 KiB) over LAN/P2P first, falls back to dynamic-credential TURN (`/api/v1/turn/credentials`), and finally falls back to the Control WS or dedicated Relay data socket (`transport.relay.attach`).
+- **Chunked Transfer & Allowlist Isolation**: `RemoteTunnelCarrier` restricts calls to `harnessRemoteAllowlist`, caps concurrent streams at 16, and chunks payloads above 2 MiB into 512 KiB frames (up to 288 MiB).
+- **SSH Transport**: Uses vendored `dartssh2 4.1.0` (`packages/dartssh2/`) patched with post-auth `zlib@openssh.com` compression and serialized sink flushes, supporting managed `dsh web` launch or attach-only tunnels.
+- **Credential Isolation**: X25519 keys, pinned host keys, SSH credentials, and API keys are stored in Android Keystore (`AppSecureStorage`), namespaced by origin hash for remote hosts and never written to `SharedPreferences` or logs.
+
+### 3. Android On-Device Engine Runtime & Three Launch Modes
+
+The bundled runtime (`RUNTIME_REVISION=r15`, `runtime/build-runtime.sh`) packages **Ubuntu Base 24.04.5 + Node.js 24.22.1 + Python 3.12.15 + pnpm 11.28.5 + DSH 0.2.2-rc.1**, with every upstream tarball and `.deb` SHA-256 pinned at build time.
+
+- **Why `targetSdk = 28`**: Follows the Termux model to avoid Android 10+ (API 29+) W^X restrictions on `exec` from app-private storage, paired with `useLegacyPackaging = true` to extract `lib{proot,proot-loader,talloc,android-shmem,tawcroot}.so` into `nativeLibraryDir`.
+- **Three Launch Modes** (`DshProcess.kt`, priority `tawcroot` > `direct` > `proot`, auto-falling back to PRoot on failure):
+  1. **PRoot (default & forced in safe mode)**: Termux `proot 5.1.107.104` ptrace syscall translation; preloads `--import boot-cache.mjs` to cache `lstat`/`realpath`/`package.json` under read-only `/opt/{dsh,node,dsh-go}/` during startup (cutting ptrace traps) and passes through to native `node:fs` once ready.
+  2. **Direct Launch (opt-in)**: Invokes rootfs glibc `ld-linux-*.so` directly with `direct/preload.mjs` after migrating PRoot fake hard links (`.l2s`) into real files (off by default because some devices' seccomp filters kill glibc with `SIGSYS`).
+  3. **tawcroot (opt-in, API 29+)**: Seccomp + `SIGSYS` path translation via `libtawcroot.so` without ptrace.
+- **Layered Atomic Upgrades & Recovery**:
+  - Schema-2 layered bundles (`base` + `engine`) upgrade through a forward-only durable transaction (`EngineUpgrade.kt`: `engine.prepare` → `engine.upgrade` → swap fixed engine paths → `rootfs.version` → `engine.done`), preserving `/root` user data, resuming on interruption, and blocking ABI/OS/Python mismatches.
+  - After 2 minutes of healthy execution, `LastKnownGood.kt` snapshots bundle and dependency state. `CrashClassifier.kt` distinguishes `launchFailed`, `startupFailed`, `crashedEarly` (<120 s), `crashedLate`, `killed`, and `noSpace` so OS background kills never falsely trigger safe mode.
+
+### 4. Zero-Fuzz Patch System & Host Bridge (`runtime/`)
+
+- **192 Ordered Patches & SHA-256 Chains** (`runtime/patches/`): 150 common/Android patches plus 42 HarmonyOS-only overlays. `pins.json` (schema 2) records exact `{before, after}` SHA-256 chains per patch, DSH version, and file alongside `targetSets` (`android` / `ohos`). `rtbuild.py` enforces zero-fuzz matching and rejects unpinned or unregistered diffs.
+  - Representative patches: `route-guard.diff` (Host/Origin + credential enforcement on all named HTTP/WS routes, fail-closed 503), `zzzzzz-session-deletion.diff` (fenced JSONL deletion seam blocking concurrent open/write), `zz-direct-runtime.diff` (Direct mode path translation), `install-log-redaction.diff` (strips URL credentials from pnpm logs), and `fs-create-exclusive.diff` (`open("wx")` fallback when Android shared storage rejects hard links).
+- **Host Bridge Plugin** (`runtime/bridge/dsh-go-bridge/`): Zero-dependency Cordis plugin exposing `/dsh-go/v1/*` routes for capabilities, plugin inventory, native plugin protocol v1 (`/contributions`, `/views/*`, `/invoke`, WS `/stream`), speech/companion endpoints, and fenced session deletion (`POST /dsh-go/v1/sessions/delete` with stable error codes like `session-active` and `writer-held`). On unpatched hosts, it installs a fallback guard and self-tests unauthenticated rejection via `/dsh-go-guard-canary`.
+
+### 5. Phone Control & Multi-Layer Safety Guards
+
+The Android native host (`MainActivity.kt` registers 27 `FlutterPlugin`s) exposes phone control over `dsh/phone` and an embedded `McpServer` (local engine only; disabled in safe mode):
+
+- **Perception & Execution**: Android Accessibility Service UI tree + on-device ML Kit OCR + optional Shizuku / self-ADB shell, plus a "Do Not Disturb" background virtual display (`IPrivilegedDisplay`) that runs tasks off the foreground screen.
+- **Hard Safety Gate (`SafetyGate`)**: Three confirmation tiers (per-step / per-task / auto); per-app policies (banking/payment blocked by default, WeChat step-by-step); hard blocks on passwords, OTPs, and sensitive system settings (requiring a 1.5-second hold to unlock); automatic stop on screen-off or 3 minutes idle; and instant pause/abort from the floating capsule or notification.
+
+---
+
+## Repository Layout & Architectural Boundaries
+
+```text
+app/                         Flutter app + Android Kotlin native host (lib/main.dart, android/)
+app/ohos/                    HarmonyOS ArkTS host (retained for future work; ignored by Android builds)
+packages/dsh_client/         Pure-Dart client: HTTP RPC, WS Mux, watch() state machine, domain APIs
+packages/dsh_remote/         Pure-Dart remote transport: Noise IK, WebRTC DataChannel, Relay, tunnel carrier
+packages/dsh_tavern/         Pure-Dart SillyTavern 1.19-compatible roleplay engine
+packages/dartssh2/           Vendored dartssh2 4.1.0 + compression/flush patches
+runtime/                     Android runtime builder, 192 pinned patches, dsh-go-bridge, boot cache, tests
+runtime/ohos/                HarmonyOS in-process Node host & virtual process layer (retained for future work)
+sdk/plugin-kit/              Zero-dependency native plugin SDK (JSON Schemas, check/preview CLI, author skill)
+examples/plugins/            10 example native plugins + e2e tests
+tooling/                     APK build, UTC+8 build numbers, JNI/runtime validators, delta patches, release scripts
+docs/                        Architecture map, design specs, user guides (18 zh/en pages), release & test docs
+services/share-worker/       Cloudflare Worker: E2EE share links, workshop catalog, download & update endpoints
+market/                      Plugin market catalog, static security/license verification scripts & policy.json
+site/                        Static landing page & conversation replay viewer
 ```
 
-## Repository layout
+**Enforced Architectural Constraints**:
+- **One-way dependencies**: `app/lib/ui/` may import other layers, but non-UI code must not import `ui/` (except `main.dart`/`app.dart`), enforced in CI by `app/test/arch/import_direction_test.dart` with a shrink-only allowlist.
+- **Single state owner**: App state lives in `app/lib/state/`; destructive operations (session deletion, permissions, credentials) trust the host/engine response with stable error codes rather than local inference.
+- **No hand-edited generated files**: L10n outputs and bundled guide skills are regenerated from source and checked via `git diff --exit-code` in CI.
 
-| Path | Contents |
-| --- | --- |
-| `app/` | Flutter interface, Android Kotlin code, and iOS Swift/WidgetKit code under development |
-| `packages/dsh_client/` | Dart client for the DSH Web API |
-| `packages/dsh_remote/` | Dart client for DSH Remote |
-| `runtime/` | Android Linux runtime assembly, iOS runtime specialization, engine patches and the app bridge |
-| `sdk/plugin-kit/` | Native plugin authoring kit, used from the repository and not published to npm |
-| `examples/plugins/` | Example plugins |
-| `docs/guide/`, `docs/plugins/`, `docs/pets/`, `docs/live2d/` | User guides, plugin development, pet packs and Live2D companion authoring |
-| `docs/assets/` | Showcase images, pet animations and community QR codes used on this page |
-| `tooling/` | Toolchain, Android APK/iOS development build, and diagnostic scripts |
-| `services/`, `site/`, `infra/` | Companion sharing service, website and deployment materials |
+---
 
-## Contribute
+## Build from Source (Android)
 
-Report bugs and suggest improvements in [Issues](https://github.com/ccch1mneyyy/dsh-go/issues). For code, documentation and translation changes, start with [CONTRIBUTING.en.md](CONTRIBUTING.en.md). Plugin authors can use the [plugin guides](docs/plugins/en/README.md) and [SDK](sdk/plugin-kit/README.en.md).
+### Prerequisites
 
-Report security issues through [SECURITY.en.md](SECURITY.en.md). Keep vulnerability details and credentials out of public issues.
+- **Flutter** `3.47.7` (Dart SDK `^3.13.4`)
+- **JDK** `17` (Gradle `9.3.1`)
+- **Android SDK** (cmdline-tools, platform, build-tools, NDK)
+- **Node.js** `24.22.1` (or `>= 22.19` for the plugin SDK and runtime tests)
+- **Python** `3.10+` (`tooling/build_number.py` uses Python 3.10 union syntax; note that macOS's system `python3` is 3.9, so use Homebrew Python 3.10+)
 
-<a id="community"></a>
+### Toolchain Setup (Linux x86_64) & Build Commands
 
-## Community
+```bash
+git clone git@github.com:XAgent-Xcoder/Xagent-Android.git
+cd Xagent-Android
 
-- **Forum**: [forum.dshtui.com](https://forum.dshtui.com)
-- **QQ group**: `1132118290` ([join](https://qm.qq.com/q/OEy2RqZnqY))
-- **WeChat group**: scan the code below; if it has expired, join the QQ group
-<!-- Telegram: link to come, add a line here -->
+# Linux x86_64 only: installs JDK 17 + Flutter 3.47.7 + Android SDK to $DEV_ROOT (default ~/dev), no sudo
+tooling/setup-toolchain.sh
 
-<p align="center">
-  <a href="https://qm.qq.com/q/OEy2RqZnqY"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/qr-qq-en-dark.webp"><img src="docs/assets/qr-qq-en-light.webp" width="300" alt="QQ group DSH-Go!!, number 1132118290"></picture></a>&emsp;&emsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/qr-wechat-en-dark.webp"><img src="docs/assets/qr-wechat-en-light.webp" width="300" alt="WeChat group DSHGo 2群"></picture>
-</p>
+# Dry run to verify environment and print commands
+tooling/build-apk.sh --dry-run
 
-<p align="center">
-  <sub>QQ group <code>1132118290</code>. On a computer, <a href="https://qm.qq.com/q/OEy2RqZnqY">join with one click</a>. The WeChat code changes every week; if it has expired, join the QQ group.</sub>
-</p>
+# Build release arm64 APK (output in app/build/app/outputs/flutter-apk/)
+tooling/build-apk.sh
+```
 
-## Friends' Links
+Useful flags:
+- `tooling/build-apk.sh -f x64`: build x86_64 emulator APK (`-f all` builds both ABIs).
+- `tooling/build-apk.sh --debug`: debug build; for hot reload on a device, use `tooling/dev-run.sh` (`adb install -r` + `flutter attach`, preserving app data).
+- Full Android runtime builds (Ubuntu rootfs + Node + Python + patched DSH) are handled by `runtime/build-runtime.sh`.
 
-- **[DSH-TUI](https://dshtui.com/)**: the interactive terminal UI for DeepSeek Harness by the same author — the desktop counterpart to DSH Go, with a pixel whale, live status and time travel ([GitHub](https://github.com/ccch1mneyyy/dsh-TUI)).
+---
 
-## License scope and redistribution
+## Engineering Quality & Release Pipeline
 
-The code is open source under [AGPL-3.0](LICENSE), and forking it to study, self-host or build on is welcome. Please respect the original author and project origin:
+- **Automated Test Suite** (2,190+ test files):
+  - `app/test`: 1,315 Flutter unit, widget, and architecture tests
+  - `packages/`: 106 in `dsh_client`, 33 in `dsh_remote`, 228 in `dsh_tavern`, plus `dartssh2` tests against a live `openssh-server`
+  - `runtime/tests`: 429 `.test.mjs` files covering patches, bridge guards, and live host behavior
+  - `services/share-worker/test`: 50 tests, `sdk/plugin-kit/test`: 16, `tooling/test_*.py`: 10, `market/test`: 3
+- **CI Gates (`.github/workflows/ci.yml`)**: Path-filtered on PRs, full suite on `main` (3-shard Flutter suite with pinned Noto fonts for goldens, Dart packages, patched runtime & bridge tests, Android Gradle unit tests, and generated-file sync checks), aggregated under `CI OK`. `runtime.yml` builds and validates the Android runtime bundle; `pr-gate.yml` enforces the external PR policy.
+- **Release Engineering (`tooling/`, `docs/release.md`)**:
+  - **Monotonic Readable Build Numbers** (`tooling/build_number.py`): fixed UTC+8 minute encoding `(year - 2026) * 10^8 + MMDDhhmm`, shared across dev and release builds and decodable via `--decode`.
+  - **Artifact Verification**: `check_runtime_bundle.py` validates `manifest.json`, layer SHA-256s, and required JNI libs; `check_apk_jni.py` inspects `classes*.dex` to ensure R8 kept ONNX Runtime JNI classes; release signing verifies v1, v2, and v3 signatures.
+  - **Binary Delta Updates** (`tooling/apk_delta.py`): generates `DSHDLT01` ZIP-entry delta patches against recent releases (retaining patches under 60% of full APK size), shipped alongside `SHA256SUMS` and `update.json`.
+- **L10n & Docs Sync**: `app/tool/l10n_merge.py` merges 76 zh/en ARB part pairs (8,339 keys) with strict placeholder and ICU plural/select validation; `app/tool/guide_sync.py` checks all 18 bilingual user guides against UI labels and builds the bundled guide skill.
 
-- **Please contact the author before making modifications.** If you plan to modify this project, develop it further or publish a derivative product, please contact the original author, ccch1mneyyy, through [Issues](https://github.com/ccch1mneyyy/dsh-go/issues) or the [community](#community) in advance and describe your intended use and plans.
-- **Please credit the upstream repository and author in forks.** When publishing a modified version, please clearly credit <https://github.com/ccch1mneyyy/dsh-go> and the original author, [ccch1mneyyy](https://github.com/ccch1mneyyy), in the repository README, in-app About screen and release page. Retain copyright, license and modification notices as required by the applicable license.
-- **No unauthorized commercial reskins.** Do not use this project's brand graphics or protected assets, including Deepy and Whale girl, in reskinned products for sale, paid distribution or other commercial products without permission. Do not violate the applicable license by removing required copyright and license notices or distributing derivative code without the required source, or impersonate the original author or an official release.
-- **The name and assets are separate.** The DSH Go name and logo, and the Deepy and Whale girl mascots, are not covered by AGPL-3.0. Ship a modified build under your own name and assets; see [ASSETS.md](ASSETS.md).
+### Verification Commands
 
-**License clarification:** AGPL-3.0 permits modification, redistribution and commercial use subject to its terms. Advance contact and the requested credit locations above are collaboration requests from the author, not additional restrictions on the code license. Brand and asset use remains subject to their own terms; this notice does not change the licenses of `sdk/`, `examples/` or third-party content.
+```bash
+(cd app && flutter pub get && flutter analyze && flutter test)
+(cd packages/dsh_client && dart pub get && dart analyze && dart test)
+(cd packages/dsh_remote && dart pub get && dart analyze && dart test)
+(cd packages/dsh_tavern && dart pub get && dart analyze && dart test)
+(cd sdk/plugin-kit && npm install && npm test)
+node --test runtime/tests/*.test.mjs
+python3 app/tool/l10n_merge.py --check
+python3 app/tool/guide_sync.py --check
+```
 
-## License and acknowledgments
+> Changes touching phone control, PRoot runtime, update installation, or system notifications must be verified on a real Android device; CI cannot replace hardware testing.
 
-This project is licensed under [AGPL-3.0](LICENSE). `sdk/` and `examples/` remain **MIT**. Third-party code and assets retain the terms stated in their own notices.
+---
 
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): the agent DSH Go runs and connects to.
-- [DSH-TUI](https://github.com/ccch1mneyyy/dsh-TUI): home of the mascots, Deepy and Whale girl.
+## Plugin SDK & Ecosystem
 
-Code derived from Phase is used under the MIT License with the author's permission. DeepSeek Harness, PiPilot, DS Bot, DSH Remote and other third-party components and assets retain their own licenses and attribution. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for sources and terms.
+- **`sdk/plugin-kit/`** (MIT, zero runtime dependencies, Node.js ≥ 22.19): 5 JSON Schemas (`manifest`, `contributions`, `view`, `invoke`, `stream`), `check`/`preview` CLI tools, and an author skill.
+- **`examples/plugins/`**: 10 complete example plugins (weather, usage, album, files, overlay, read-aloud, workbench, etc.) with e2e tests.
+- **Market Verification (`market/`)**: `policy.json` controls official packages and blocked versions; `market/scripts/check.mjs` fetches exact npm tarballs without running scripts, verifying SHA-512, OSI licenses, 50 MiB limits, and high/critical advisories.
 
-The DSH Go name, logo and mascots (Deepy and Whale girl) are not covered by the AGPL; see [ASSETS.md](ASSETS.md) for their terms.
+---
 
-<sub>Remote connections follow the [ds-harness-remote](https://github.com/liguobao/ds-harness-remote) (MIT) protocol; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for sources and terms.</sub>
+## Documentation
 
-<br>
+| Goal | Document |
+|---|---|
+| Use Xagent (18 guides) | [docs/guide/en/](docs/guide/en/) |
+| Deep-dive architecture & protocols | [docs/architecture.md](docs/architecture.md) (Chinese) |
+| Release & build-number spec | [docs/release.md](docs/release.md) (Chinese) |
+| Development & verification contract | [CONTRIBUTING.en.md](CONTRIBUTING.en.md) |
+| Build native plugins | [sdk/plugin-kit/README.en.md](sdk/plugin-kit/README.en.md) |
+| Roadmap | [docs/roadmap.md](docs/roadmap.md) (Chinese) |
+| Security reporting | [SECURITY.en.md](SECURITY.en.md) |
+| Third-party notices | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
-<p align="center"><sub>DSH Go is an unofficial client made by the community. It is not affiliated with or endorsed by DeepSeek. DeepSeek names and marks belong to their owners.</sub></p>
+---
+
+## Upstream, Security, License & Feedback
+
+**Xagent (Android)** is maintained by `XAgent-Xcoder`, derived from [ccch1mneyyy/dsh-go](https://github.com/ccch1mneyyy/dsh-go) as an independently maintained community Android fork.
+
+- **License & upstream attribution**: Core code is licensed under **AGPL-3.0** ([LICENSE](LICENSE)), preserving upstream copyright and license notices (`sdk/plugin-kit/` is MIT). Third-party code, fonts, icons, and runtime components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Upstream brand and artwork assets (fishtail mark, Deepy, Whale-girl, etc.) are outside AGPL-3.0 and remain subject to their respective rights ([ASSETS.md](ASSETS.md)).
+- **Public redistribution**: Before publishing a public derivative release, contact the original author per upstream fork terms and preserve attribution to the main repository and author in the repository README, the app's About page, and release pages.
+- **Anonymous usage statistics**: Release builds report anonymous usage statistics to `https://agent.xcodex.vip/api/usage/v1` by default (disabled in debug builds). Custom builds can point elsewhere via `--dart-define=DSH_USAGE_ENDPOINT=<URL>`.
+- **End-to-end encryption & security reporting**: Remote host traffic is encrypted with Noise IK; hosted share links are encrypted client-side with AES-256-GCM (the key stays in `#k=` and never hits the server); secrets live in Android Keystore and logs are redacted. Report vulnerabilities privately via GitHub Security Advisories as described in [SECURITY.en.md](SECURITY.en.md).
+- **Feedback & contributing**: Report issues or feature suggestions for the Android client via [GitHub Issues](https://github.com/XAgent-Xcoder/Xagent-Android/issues). This repository does not accept external pull requests (enforced by `.github/workflows/pr-gate.yml`).
