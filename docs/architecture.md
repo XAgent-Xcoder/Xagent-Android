@@ -1,6 +1,6 @@
 # Xagent Android 架构与代码地图
 
-下文保留上游 dsh-Go 的模块命名。远程链路另见[托管会话](managed-agent-mobile.md)与[恢复和任务卡](design/android-conversation-live-updates.md)。
+本仓独立维护 Android。平台目录与文件数量是历史快照，鸿蒙和内嵌 iOS 仅作继承实现参考。下文保留上游 dsh-Go 的模块命名。远程链路另见[托管会话](managed-agent-mobile.md)与[恢复和任务卡](design/android-conversation-live-updates.md)。
 
 > 给要改这个仓库的人（或 AI）：§0 看全局，§1 找目录，§2–§5 看各层（鸿蒙宿主在 §3B），
 > §7 按「要改什么」找入口和检查，§8 查专题文档。
@@ -79,7 +79,7 @@ Flutter Dart ── MethodChannel ──> Swift（DshPlugin / EngineChannel）
 | `runtime/ohos/` | 鸿蒙本机引擎：Node 宿主、虚拟进程、生命周期、组成器、Linux 客体 | `package/compose-runtime.py`、`preload.mjs` | 只进 OH 组成物 |
 | `tooling/ohos/` | 鸿蒙构建、ArkTS 检查、门禁、真机脚本 | `check-arkts.sh`、`run-gates.sh`、`device.sh` | `research/` 是一次性实验记录 |
 | `docs/` | 设计（50）、维护合同（61）、测试（14）、用户指南、插件教程 | `architecture.md`（本文） | §8 有索引 |
-| `.github/workflows/` | CI（ci/goldens/pr-gate/runtime/ohos-compile） | `ci.yml` | §9 |
+| `.github/workflows/` | CI（ci/goldens/runtime/ohos-compile） | `ci.yml` | §9 |
 | `.agents/skills/` | 内部流程技能：pr/review/audit/bug/vuln-check | `SKILL.md` | |
 
 > **sparse-checkout**：默认工作区只检出 `.agents .github app docs examples packages runtime sdk/plugin-kit tooling`；
@@ -484,5 +484,5 @@ DSH npm 前缀（runtime/locks）→ rtbuild 按 series 应用目标平台的补
 CI：`.github/workflows/ci.yml` 按 paths-filter 在 PR 上跑改动涉及部分，push `main` 全量，看 `CI OK`；
 `ios-compile.yml`、`ios-guest.yml`、`ios-ui-tour.yml` 在相关路径改动时检查 iOS 编译、运行时与界面（含 `main`），
 不能代替签名和 iPhone 真机结果；`ohos-compile.yml` 在推到 `claude/harmonyos-ohos`、`ohos/**` 时于 macOS 编鸿蒙 Dart 产物（`ohos-aot-<sha>`）；
-`pr-gate.yml` 关闭外部 PR；`goldens.yml` 手动渲染 golden。
+外部贡献按 [贡献指南](../CONTRIBUTING.md) 审查。`goldens.yml` 手动渲染 golden。
 本机（手机）默认只做静态阅读/轻量检查，不跑全量测试/编译（`AGENTS.local.md`）。

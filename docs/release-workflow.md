@@ -76,21 +76,21 @@ Android 仅允许**同一签名证书**的 APK 覆盖安装。发版机器必须
    ### English
    - ...
    ```
-4. 若本版涉及用户可见功能/界面改动，更新 `docs/guide/` 并将 [docs/guide/README.md](guide/README.md) 中的 `> dsh-go X.Y.Z` 改为新版本名，然后运行：
+4. 每次升版都要同步[指南](guide/README.md)和[继承的鸿蒙指南](guide/harmony/README.md)。有界面变化时另更新中英文正文。将两份索引中的 `> dsh-go X.Y.Z` 改为新版本名，然后运行：
    ```bash
    python3 app/tool/guide_sync.py
    python3 app/tool/guide_sync.py --check
    ```
 
-### Step 2：提交版本变更并打 Tag
+### Step 2：提交候选版本
 
 ```bash
-git add app/pubspec.yaml docs/changelog.md docs/guide/
+git add app/pubspec.yaml docs/changelog.md docs/guide/README.md docs/guide/harmony/README.md
+# 仅暂存本次指南正文与生成物。以下命令假定起始工作区干净。
+git add -- docs/guide/zh/ docs/guide/en/ app/assets/skills/dsh-go-guide/
+git diff --cached --check && git diff --cached --stat &&
 git commit -m "chore(release): vX.Y.Z"
-git push origin main
-
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
+git status --short
 ```
 
 ### Step 3：构建 arm64 Release APK
@@ -135,11 +135,21 @@ python3 tooling/release_assets.py --notes notes.md
   - `SHA256SUMS`
   - `update.json`
 
+### 验签并核对资产后冻结版本
+
+确认工作区无未提交的版本文件，产物来自相同 HEAD。分别取得推送和打标签授权后再逐条执行。任一步失败立即停止，不覆盖已有标签。
+
+```bash
+git push origin main
+git tag -a vX.Y.Z -m "Release vX.Y.Z" HEAD
+git push origin vX.Y.Z
+```
+
 ### Step 6：发布到 GitHub Releases
 
 - **正式版（`vX.Y.Z`）**：
   ```bash
-  gh release create vX.Y.Z \
+  gh release create vX.Y.Z --verify-tag \
     dist/xagent-X.Y.Z-arm64.apk \
     dist/SHA256SUMS \
     dist/update.json \
@@ -149,7 +159,7 @@ python3 tooling/release_assets.py --notes notes.md
     --notes-file notes.md
   ```
   *(若无 `.dshdelta` 文件，去掉 `dist/*.dshdelta` 一行即可。)*
-- **测试版 / 预发布（`vX.Y.Z-beta.N`）**：在上述命令末尾加上 `--prerelease`。
+- **测试版 / 预发布（`vX.Y.Z-beta.N`）**：将标签、标题和文件名中的版本全部换成候选版本，再在命令末尾加上 `--prerelease`。
 
 ---
 

@@ -7,12 +7,22 @@
 | 产品方向、跨仓边界 | [路线图](roadmap.md) |
 | 提需求、报错、追踪待验收项 | [当前任务](../TODO.md) · [开发流程与模板](development.md) |
 | 查已解决问题、版本和防回归措施 | [关闭记录](../DONE.md) |
-| 本机引擎、Flutter、鸿蒙与协议 | [架构地图](architecture.md) |
+| 本机引擎、Flutter 与协议 | [架构地图](architecture.md) |
+| 传输、设备控制、运行时与依赖 | [Android 技术概览](android-engineering.md) · [English](android-engineering.en.md) |
 | 远程会话、模型和能力差异 | [托管 Agent](managed-agent-mobile.md) |
 | 回前台、离线推送、状态卡 | [恢复与通知](design/android-conversation-live-updates.md) |
 | 签名、升级、回滚 | [发布检查](release.md) |
 
-`guide/` 是应用帮助内容，按仓库同步规则维护。`plugins/` 保留插件契约，`testing/` 保留专项验证方法，`maintenance/` 保留维护记录。查阅 `design/` 下其他历史专题时先核对适用平台、版本与最新实现，勿直接执行旧命令。
+## 其他目录与继承资料
+
+| 目录 | 何时查阅 |
+| --- | --- |
+| [指南](guide/) · [插件](plugins/) · [测试](testing/) | 修改 App 帮助、插件契约或相关测试时按需查看 |
+| [旧设计](design/) · [维护记录](maintenance/) | 追查历史原因。除上表指定的现行专题外，使用前核对当前实现 |
+| [鸿蒙设计](design/harmonyos/) · [鸿蒙指南](guide/harmony/) | 继承平台参考，仅在共享改动影响兼容或生成物时检查 |
+| [运维](ops/) · [论坛](forum/) · [Live2D](live2d/) · [宠物](pets/) · [手机评估](phone-eval/) | 上游专项资料，不作为本项目部署、路线图或发布指令 |
+
+本仓独立维护 Android，iOS 去 [Xagent-IOS](https://github.com/XAgent-Xcoder/Xagent-IOS)。保留旧平台目录及来源声明不代表承诺交付。
 
 ## 历史基线
 
