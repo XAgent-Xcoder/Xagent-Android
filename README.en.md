@@ -300,6 +300,7 @@ python3 app/tool/guide_sync.py --check
 | Goal | Document |
 |---|---|
 | Use Xagent (18 guides) | [docs/guide/en/](docs/guide/en/) |
+| Development, acceptance and issue history (Chinese) | [docs/README.md](docs/README.md) |
 | Deep-dive architecture & protocols | [docs/architecture.md](docs/architecture.md) (Chinese) |
 | Release & build-number spec | [docs/release.md](docs/release.md) (Chinese) |
 | Development & verification contract | [CONTRIBUTING.en.md](CONTRIBUTING.en.md) |

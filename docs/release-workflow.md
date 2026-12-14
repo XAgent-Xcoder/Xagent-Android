@@ -1,6 +1,6 @@
 # Xagent-Android 打包、发版与更新规范
 
-本文档定义 `XAgent-Xcoder/Xagent-Android` 仓库日常的**分支管理、版本号规则、签名密钥、APK 打包、GitHub Releases 发版及 App 内更新**标准流程。底层设计细节与更新链路取舍见 [docs/release.md](release.md)。
+本文档定义 `XAgent-Xcoder/Xagent-Android` 仓库日常的**分支管理、版本号规则、签名密钥、APK 打包、GitHub Releases 发版及 App 内更新**标准流程。发布前后检查见 [docs/release.md](release.md)。
 
 ---
 
@@ -9,8 +9,7 @@
 采用**单主干（Trunk-Based）+ 短期分支 + 发版 Tag**模式：
 
 - **`main`（可发布主干）**：始终保持可构建状态，不把未验证的半成品直接堆在 `main` 上。
-- **开发/修复分支**：每次改动从最新 `origin/main` 拉出短期分支或独立 worktree（命名 `feat/<简短名>`、`fix/<简短名>`、`refactor/<简短名>`）。
-- **合入即清理**：分支合入 `main` 后，立即删除对应分支与临时 worktree，避免多任务/多 Agent 切错上下文。
+- 分支与权限遵循 [AGENTS.md](../AGENTS.md)。执行下文命令前分别确认打包、提交、打标签、推送和发布范围。合入后仅清理已确认无未保存工作的本任务临时分支和工作树。
 - **发版 Tag**：每次对外发包或真机验收封板，在 `main` 上打不可变 Tag（`vX.Y.Z` 或 `vX.Y.Z-beta.N`），作为排查回归和增量补丁的精确锚点。
 - **Hotfix**：仅当旧版本需要紧急修补且 `main` 已包含未就绪新功能时，才从旧 Tag 拉出 `release/X.Y.x` 分支修补并打新 Tag；常规情况直接从 `main` 推进发版。
 
@@ -22,7 +21,7 @@
 |---|---|---|
 | **版本名（`versionName`）** | SemVer：`X.Y.Z`（正式版）或 `X.Y.Z-beta.N`（测试版） | `1.1.1`、`1.1.2-beta.1` |
 | **占位构建号** | [app/pubspec.yaml](../app/pubspec.yaml) 中的 `+1` **不要手改** | `version: 1.1.1+1` |
-| **实际构建号（`versionCode`）** | 由 [tooling/build-apk.sh](../tooling/build-apk.sh) 按 UTC+8 构建时间自动生成，单调递增 | `12091930` |
+| **实际构建号（`versionCode`）** | 由 [tooling/build-apk.sh](../tooling/build-apk.sh) 按 UTC+8 构建时间生成，发布前核对严格递增 | `12091930` |
 | **Git Tag** | `v` + 版本名（**不带 `+N`**） | `v1.1.1`、`v1.1.2-beta.1` |
 | **正式版 APK 文件名** | `xagent-<版本名>-arm64.apk`（由 `release_assets.py` 生成） | `xagent-1.1.1-arm64.apk` |
 

@@ -1,4 +1,6 @@
-# dsh-Go 架构与代码地图
+# Xagent Android 架构与代码地图
+
+下文保留上游 dsh-Go 的模块命名。远程链路另见[托管会话](managed-agent-mobile.md)与[恢复和任务卡](design/android-conversation-live-updates.md)。
 
 > 给要改这个仓库的人（或 AI）：§0 看全局，§1 找目录，§2–§5 看各层（鸿蒙宿主在 §3B），
 > §7 按「要改什么」找入口和检查，§8 查专题文档。

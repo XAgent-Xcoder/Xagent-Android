@@ -300,6 +300,7 @@ python3 app/tool/guide_sync.py --check
 | 目标 | 文档 |
 |---|---|
 | 使用 Xagent（18 篇指南） | [docs/guide/zh/](docs/guide/zh/) |
+| 开发流程、待验收任务与问题复盘 | [docs/README.md](docs/README.md) |
 | 深入理解代码与协议 | [docs/architecture.md](docs/architecture.md) |
 | 发版与构建号规范 | [docs/release.md](docs/release.md) |
 | 开发与验证契约 | [CONTRIBUTING.md](CONTRIBUTING.md) |
