@@ -1,6 +1,7 @@
 // Interaction: switching hosts from the sheet (with the first-use host-key
 // check), relay trust, saving an SSH host, and going back to 本机.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Tristate;
 
@@ -27,6 +28,27 @@ import '../plugins/islands/support/fakes.dart' show FakeWebViewPlatform;
 import '../shell/golden_harness.dart';
 import 'support/fake_relay.dart';
 import 'support/fake_ssh.dart';
+
+/// A relay whose post-login list can be held, so the signed-in card is seen
+/// in its refresh window (empty list, no "no hosts" lie, then the rows).
+class _HeldListRelay extends FakeRelayBackend {
+  _HeldListRelay({super.user});
+
+  Completer<void>? _release;
+
+  @override
+  Future<List<RelayHost>> listHosts({bool refresh = false}) async {
+    if (refresh && _release == null) _release = Completer<void>();
+    if (_release != null) await _release!.future;
+    return super.listHosts(refresh: refresh);
+  }
+
+  void releaseList() {
+    final release = _release;
+    _release = null;
+    release?.complete();
+  }
+}
 
 const _unpinned = SshHostConfig(id: 'ssh-lab', name: '实验室服务器', host: 'lab.example.com', user: 'root');
 
@@ -147,6 +169,26 @@ void main() {
     expect(find.byType(WebViewPage), findsNothing, reason: 'the finished page is popped');
   });
 
+  testWidgets('the account is published at once; the refresh window lies no empty row', (tester) async {
+    final held = relay = _HeldListRelay(user: null);
+    final c = await pump(tester, const RemoteScreen());
+    addTearDown(() => held.releaseList());
+    await frames(tester, 2);
+    await tester.tap(find.text('使用 xcodex 账号登录'));
+    await frames(tester, 4);
+    // Authorization is done, but the post-login list is still in flight.
+    held.pendingDeviceLogin!.complete(sampleRelayUser);
+    await frames(tester, 4);
+    expect(c.read(relayAccountProvider).value!.signedIn, isTrue);
+    expect(find.byType(WebViewPage), findsNothing);
+    expect(find.text('还没有主机'), findsNothing, reason: 'a refresh in flight is loading, not empty');
+    expect(find.text('家里的 Mac'), findsNothing, reason: 'the rows arrive with the list');
+    held.releaseList();
+    await frames(tester, 6);
+    expect(c.read(relayAccountProvider).value!.hosts, sampleRelayHosts);
+    expect(find.text('家里的 Mac'), findsOneWidget, reason: 'the released list fills the rows');
+  });
+
   testWidgets('leaving the in-app sign-in page cancels the login', (tester) async {
     relay.user = null;
     final c = await pump(tester, const RemoteScreen());
@@ -159,6 +201,28 @@ void main() {
     expect(c.read(relayAccountProvider).value!.loggingIn, isFalse);
     expect(c.read(relayAccountProvider).value!.loginUrl, isNull);
     expect(relay.user, isNull, reason: 'cancellation must not complete a sign-in');
+  });
+
+  testWidgets('settling the login closes only its own page, not an unrelated one above it', (tester) async {
+    relay.user = null;
+    final c = await pump(tester, const _Launcher());
+    await frames(tester, 2);
+    // Something else is on the root stack above the launcher; the sign-in is
+    // started from a RemoteScreen pushed on top of it.
+    final navigator = Navigator.of(tester.element(find.text('open')));
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const _MarkerPage()));
+    await frames(tester);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const RemoteScreen()));
+    await frames(tester, 3);
+    await tester.tap(find.text('使用 xcodex 账号登录'));
+    await frames(tester, 4);
+    expect(find.byType(WebViewPage), findsOneWidget);
+    relay.pendingDeviceLogin!.complete(sampleRelayUser);
+    await frames(tester, 6);
+    expect(c.read(relayAccountProvider).value!.signedIn, isTrue);
+    expect(find.byType(WebViewPage), findsNothing, reason: 'only the sign-in page closed');
+    // Back on the RemoteScreen (the page the login was started from).
+    expect(find.byType(RemoteScreen), findsOneWidget);
   });
 
   testWidgets('host-list failure shows retry rather than the empty account copy', (tester) async {
@@ -408,4 +472,12 @@ class _Launcher extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A page that is not the sign-in page: it must survive the login settling.
+class _MarkerPage extends StatelessWidget {
+  const _MarkerPage();
+
+  @override
+  Widget build(BuildContext context) => const AppBackdrop(child: Scaffold(body: Text('marker')));
 }

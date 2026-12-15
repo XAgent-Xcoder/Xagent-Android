@@ -356,6 +356,53 @@ void main() {
     expect(replacement.hostLists, 1);
   });
 
+  test('authorization publishes the account before the host list returns', () async {
+    final relay = _ControlledRelay();
+    final c = container(relay);
+    await c.read(relayAccountProvider.future);
+    final pending = c.read(relayAccountProvider.notifier).login(providerId: 'google');
+    final request = relay.requests.single;
+    request.release();
+    await waiting(c, request.url);
+    final hosts = relay.hostsGate = _Gate<List<RelayHost>>();
+    request.result.complete(sampleRelayUser);
+    // The list is still in flight; the account and the finished waiting UI
+    // must not wait for it.
+    await hosts.entered.future;
+    expect(account(c).user, sampleRelayUser);
+    expect(account(c).loggingIn, isFalse);
+    expect(account(c).loginUrl, isNull);
+    expect(account(c).inAppLogin, isFalse);
+    hosts.result.complete(sampleRelayHosts);
+    await pending;
+    expect(account(c).hosts, sampleRelayHosts);
+    expect(account(c).hostsFailed, isFalse);
+    expect(account(c).signedIn, isTrue);
+  });
+
+  test('a host-list failure after authorization keeps the sign-in', () async {
+    final relay = _ControlledRelay();
+    final c = container(relay);
+    await c.read(relayAccountProvider.future);
+    final pending = c.read(relayAccountProvider.notifier).login();
+    final request = relay.requests.single;
+    request.release();
+    await waiting(c, request.url);
+    final hosts = relay.hostsGate = _Gate<List<RelayHost>>();
+    request.result.complete(sampleRelayUser);
+    await hosts.entered.future;
+    hosts.result.completeError(StateError('list timed out'));
+    await pending;
+
+    expect(account(c).user, sampleRelayUser, reason: 'the account stays signed in');
+    expect(account(c).signedIn, isTrue);
+    expect(account(c).loggingIn, isFalse);
+    expect(account(c).loginUrl, isNull);
+    expect(account(c).hostsFailed, isTrue, reason: 'only the list failed, shown as retry');
+    expect(account(c).error, isNull, reason: 'never back to the sign-in error');
+    expect(account(c).hosts, isEmpty);
+  });
+
   test('server change rejects a late old host list', () async {
     final relay = _ControlledRelay();
     final c = container(relay);

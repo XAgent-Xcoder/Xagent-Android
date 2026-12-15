@@ -1,0 +1,47 @@
+# Android 任务详情
+
+[返回索引](../TODO.md) · [关闭记录](../DONE.md)
+
+## AND-BUG-006
+
+- P1 · Android 登录开发待认领 · 2026-12-14 · 基线 `761f97c`。关联 [AND-BUG-002](../DONE.md#and-bug-002--恢复与账号隔离) 和 [AND-TASK-004](../DONE.md#and-task-004--远程入口与身份)，只跟踪新增回跳场景。
+- 用户反馈登录后返回不顺畅，Google 更明显。真机从未登录页发起 Google 授权，对照邮箱验证码，记录成功后停留页面、是否需手动切回、登录态和返回栈。分别记录浏览器是否回到 App、设备授权何时完成、页面何时关闭。禁止记录回调完整 URL 或凭据。
+- 验收用真实账号。两种方式成功后自动回到 App 发起页并刷新登录态，无需手动切回或重复登录。覆盖后台恢复、重复回调仅导航一次、取消或失败可重试且不误登录。记录设备、系统、浏览器、版本及修复前后结果。若需改服务端回调契约，先确认兼容与回退方案。
+- 开发进行中（2026-12-14，`main`，改动集中在 `app/lib/state/hosts_state.dart`、`app/lib/ui/remote/remote_screen.dart`）· 部分测试已过 · 验收待真机 · 发布待发布 · 上线验证待验证。
+
+### 进展
+
+- 2026-12-14 步骤 2–3、6 已在桌面测试实现并验证：
+  - `RelayAccountController._startLogin` 在 `session.completed` 并通过 epoch/backend 校验后立即公布 `user`、结束 `loggingIn`、清空 `loginUrl`/`inAppLogin`，再异步 `listHosts(refresh: true)`。列表刷新失败只置 `hostsFailed`，不回登录、不报登录错误。列表写回前再核对 epoch/backend。
+  - `RemoteScreen` 记录本次尝试推入的 Route 与 `loginUrl`，授权落定时只 `removeRoute` 该 Route，不再对根栈盲目 `maybePop`。用户主动关闭仍在等待的尝试才 `cancelLogin`；被取代的旧尝试晚关闭不误取消新尝试。
+  - 登录后刷新窗口隐藏「还没有主机」，避免暂无列表被误报为空。
+  - 新增测试：releases-before-list、列表超时仍登录、只关本次页面、刷新窗口无空行。`relay_login_lifecycle_test.dart` 与 `remote_widgets_test.dart` 新增用例通过。
+- 步骤 4–5（Google 外部浏览器回跳）未实施：本仓无可确认的 `DSH_DEVICE_LOGIN_REDIRECT_URIS` 回跳地址，按任务要求保留轮询与手动返回，标记**外部回跳未完成**。
+- 基线遗留，非本次引入：`relay_login_lifecycle_test.dart`/`hosts_state_test.dart` 的 3 个 logout 用例在整文件运行时因 `ChatSnapshotCache.instance()` 调 `path_provider` 抛 `MissingPluginException`（单独运行通过）。属既有测试环境缺口，未夹带修复。
+
+### 修改步骤
+
+1. 从 `app/lib/ui/remote/remote_screen.dart` 的登录卡片跟到 `app/lib/state/hosts_state.dart` 的 `startDeviceLogin → _startLogin`。这是 Xcodex 设备流。`account_state.dart` 负责 DeepSeek，保持原样。分别复现 Google 和邮箱，先判断是授权未完成、外部浏览器仍在前台，还是 App 内登录页未关闭。
+2. **先修 App 内收尾。** 当前 `session.completed` 成功后还要等 `backend.listHosts(refresh: true)` 才清空 loginUrl。用延迟返回的主机列表写测试。通过当前 epoch 和 backend 校验后先公布已登录用户、结束 loggingIn、清空 loginUrl 和 inAppLogin，清除旧账号主机列表，再异步刷新。刷新失败只提示重试，不回到登录。刷新写回前再次核对账号、epoch 和本次请求，避免覆盖退出或换号后的状态。
+3. **只关闭本次登录页。** `RemoteScreen._openSignInWeb` 保存推入的 Route 和本次尝试标识。监听授权结束时先清理标识，再关闭对应的 Route，避免对根导航栈盲目 maybePop。用户主动关闭且当前尝试仍待授权时才 cancelLogin。处理页面已销毁、旧回调和快速二次登录，保留发起页面。回到前台不代表登录成功。
+4. **单独处理 Google 外部浏览器。** 若停在外部浏览器，关闭 Flutter 路由不足以唤回 App。`packages/dsh_remote/lib/src/account/remote_account.dart` 当前未传 redirectUri，`src/server/server_api.dart` 已支持该可选参数。先确认部署允许的 Android 回跳地址及浏览器路径。主仓 `apps/server/src/device-login.ts` 要求精确匹配 `DSH_DEVICE_LOGIN_REDIRECT_URIS`，`DeviceLoginComplete.tsx` 才能按返回值跳转。不得自行改生产配置。没有已确认地址时保留轮询与手动返回，标记外部回跳未完成。
+5. **确认回跳方案后实施。** 仅在支持的服务端从 `app/lib/remote/relay/dsh_remote_backend.dart` 向 RemoteAccount 透传固定地址。优先使用已验证的应用链接。核对 AndroidManifest、冷启动和热启动分发，在 `app/lib/links/app_links.dart` 的 LinkHost 注册专用处理器并注销。严格校验目标、当前请求 requestId 和 state，回跳仅唤醒页面，沿用原有轮询、PKCE 交换和身份校验。不从链接直接写登录态，不重复兑换。无匹配尝试时忽略，进程被回收且无法恢复则提示重新登录。Google 若拒绝内嵌页面，在受支持的系统浏览器中从设备登录起始页完成整轮授权，保留邮箱现有路径。
+6. 补授权成功而列表超时、主动取消、重复或过期回跳、退出后旧请求返回的测试。真实 Google 和验证码分别验证 App 内、切后台再返回。回退时撤销可选 redirectUri，保留旧设备轮询。
+
+## AND-FEAT-007
+
+- P1 · Android 本机模式开发待认领 · 2026-12-14 · 基线 `761f97c`。复用 [AND-BUG-006](#and-bug-006) 的回跳验证。
+- 选择本机模式，使用 Xcodex 账号登录即可进入。已有登录态直接复用，进入和浏览不强制填写 DeepSeek API Key。首次调用需要 Key 的模型时，缺少可用配置才引导注册并配置 Key。注册入口与支持的服务商待确认。
+- 已定位安装完成后的 ConnectPage 跳转。账号凭据与模型 Key 分开，保留已有配置，实施前确认身份边界与回退方案。回退时恢复旧引导，不清除配置。
+- 验收覆盖新装无 Key、已登录重启、已有有效配置、取消申请后仍可浏览、补齐后在原会话成功调用且不重复发送。远程主机不触发本机 Key 引导。记录真实账号和设备结果。
+- 开发待确认方案 · 测试未测 · 验收待验收 · 发布待发布 · 上线验证待验证。
+
+### 修改步骤
+
+以下路径相对 `app/lib/`。将「能否进入本机」和「当前模型能否调用」拆成两个判断，先测进入，再测发送。
+
+1. **统一进入本机的判断。** 在 `ui/remote/host_switcher.dart` 的本机行处理 `installLocal`、`pick(HostRef.local)` 两个分支。检查 `ui/onboarding/local_install.dart` 的 `openLocalInstall` 以及恢复上次本机的入口。复用同一异步登录检查，等待 relayAccountProvider 恢复完成，已登录直接继续，未登录复用 RemoteScreen 的 Xcodex 设备登录。登录成功只恢复一次原操作，取消后保持原主机。不要要求账号下已有远程电脑。核查切换面板关闭后 context 仍有效。
+2. **移除安装后的强制连接页。** 在 `LocalInstallPage._done` 保留 EngineControl.ensureStarted 与 useWhenDone 条件选中本机，已满足登录条件后退出安装页。去掉该路径的 hasModelAccess / keySkipped 分支、ConnectPage 跳转和 setKeySkipped 写入。不要伪造已配置状态。`ui/shell/root_gate.dart` 的 initialOnboardingStep 当前直接返回 null，仅检查旧安装恢复路径，别重新开启整套引导。
+3. **发送前按模型检查。** 在 `ui/chat/chat_screen.dart` 的 _send 做完空输入判断、尚未建会话或清草稿时调用共用检查，覆盖 _resend，并核对 `state/chat_state.dart` 的 send 及其他直接调用。只对本机且确需凭据的模型生效。按当前 provider 判断已有登录、Key 或自定义配置。`settings_state.dart` 的 hasModelAccess 仅代表存在 Key 或任意自定义渠道，不能证明当前模型可用。不要拿 Xcodex 登录令牌当模型密钥。
+4. **缺 Key 时保留输入。** 显示所选服务商、申请和配置入口、取消。DeepSeek 可复用 `ui/onboarding/api_key_page.dart` 的 ApiKeyPage(onboarding: false)，其他渠道进入相应配置页。避免并发弹窗。取消或配置失败时保留文本、附件和会话，成功后重新检查主机、模型及草稿，由用户再次点击发送，防止自动重复投递。
+5. 补未登录取消、已登录无 Key 完成安装、已有本机切换、重启、已配置模型、换账号、远程模式绕过检查的测试。真实设备记录进入本机和首次调用各自结果。若涉及账号间已有 Key 的归属变化，先确认迁移和回退，不清除旧配置。

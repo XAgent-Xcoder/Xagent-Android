@@ -44,33 +44,47 @@ class RemoteScreen extends ConsumerStatefulWidget {
 }
 
 class _RemoteScreenState extends ConsumerState<RemoteScreen> {
-  bool _signInWebOpen = false;
+  /// The sign-in page this login attempt opened (its url identifies the
+  /// attempt), or null when none is up.
+  Uri? _signInWebUrl;
+  Route<void>? _signInWebRoute;
+
+  /// Closes the page this login attempt pushed, if it is still up.
+  void _closeSignInWeb() {
+    _signInWebUrl = null;
+    final route = _signInWebRoute;
+    _signInWebRoute = null;
+    if (route != null && mounted) Navigator.of(context, rootNavigator: true).removeRoute(route);
+  }
 
   void _openSignInWeb(Uri url) {
     final l10n = context.l10n;
-    _signInWebOpen = true;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => WebViewPage(
+        url: url,
+        title: l10n.remoteXcodexSignInTitle,
+        subtitle: l10n.remoteBrowserSignInPending,
+        leading: (_) => GlassIconButton(
+          icon: AppIcons.close,
+          tooltip: l10n.commonCancel,
+          grouped: false,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+    );
+    _signInWebUrl = url;
+    _signInWebRoute = route;
     unawaited(
       Navigator.of(context, rootNavigator: true)
-          .push<void>(
-            MaterialPageRoute<void>(
-              builder: (_) => WebViewPage(
-                url: url,
-                title: l10n.remoteXcodexSignInTitle,
-                subtitle: l10n.remoteBrowserSignInPending,
-                leading: (_) => GlassIconButton(
-                  icon: AppIcons.close,
-                  tooltip: l10n.commonCancel,
-                  grouped: false,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ),
-          )
+          .push(route)
           .then((_) {
-            // The page closed on its own (back, the ✕) before the login settled:
-            // cancel it so the pending device session is released.
-            if (!_signInWebOpen) return;
-            _signInWebOpen = false;
+            // The page closed on its own (back, the ✕) while this attempt is
+            // still waiting: cancel it so the pending device session is
+            // released. A login that settled first already took the page
+            // down, and a superseded attempt's late close cancels nothing.
+            if (_signInWebUrl != url) return;
+            _signInWebUrl = null;
+            _signInWebRoute = null;
             ref.read(relayAccountProvider.notifier).cancelLogin();
           }),
     );
@@ -135,11 +149,13 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
       (prev, next) {
         final value = next.value;
         final url = value != null && value.inAppLogin ? value.loginUrl : null;
-        if (url != null && !_signInWebOpen && mounted) {
+        if (url != null && _signInWebUrl == null && mounted) {
           _openSignInWeb(url);
-        } else if (url == null && _signInWebOpen) {
-          _signInWebOpen = false;
-          Navigator.of(context, rootNavigator: true).maybePop();
+        } else if (url == null && _signInWebUrl != null) {
+          // The attempt this page belongs to settled (done, failed, cancelled,
+          // superseded): close only its own route, never a bare maybePop of the
+          // root stack.
+          _closeSignInWeb();
         }
       },
     );
@@ -504,7 +520,9 @@ class _RelaySection extends ConsumerWidget {
             title: l10n.remoteErrHostsRetry,
             onTap: () => unawaited(notifier.refresh()),
           )
-        else if (account.hosts.isEmpty)
+        else if (account.hosts.isEmpty && !account.refreshing)
+          // A refresh in flight (right after sign-in, or 重试) is loading, not
+          // empty: the row is being fetched, so the "no hosts" copy would lie.
           SettingsTile(
             icon: AppIcons.computer,
             tinted: false,

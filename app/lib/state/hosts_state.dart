@@ -696,15 +696,31 @@ class RelayAccountController extends AsyncNotifier<RelayAccountState> {
       }
       final user = await session.completed;
       if (!_isCurrent(epoch, backend)) return;
+      // Authorized: publish the account and settle the sign-in UI right away,
+      // not behind the host listing. The page closes and the card turns
+      // signed-in here; the list arrives afterwards and only fills rows.
+      _login = null;
+      state = AsyncData(
+        _now.copyWith(
+          user: () => user,
+          hosts: const [],
+          hostsFailed: false,
+          refreshing: true,
+          loggingIn: false,
+          inAppLogin: false,
+          loginUrl: () => null,
+          error: () => null,
+        ),
+      );
       var failed = false;
       final hosts = await backend.listHosts(refresh: true).catchError((Object _) {
+        // The account is signed in; only the list is missing. A retry on the
+        // card is enough, so the sign-in is not undone by a list failure.
         failed = true;
         return const <RelayHost>[];
       });
       if (!_isCurrent(epoch, backend)) return;
-      state = AsyncData(
-        _now.copyWith(user: () => user, hosts: hosts, hostsFailed: failed, loggingIn: false, inAppLogin: false, loginUrl: () => null),
-      );
+      state = AsyncData(_now.copyWith(hosts: hosts, hostsFailed: failed, refreshing: false));
     } catch (e) {
       if (!_isCurrent(epoch, backend)) return;
       state = AsyncData(

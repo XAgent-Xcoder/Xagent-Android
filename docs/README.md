@@ -6,7 +6,7 @@
 | --- | --- |
 | 产品方向、跨仓边界 | [路线图](roadmap.md) |
 | 判断任务归属与技术取舍 | [范围与交接](development.md#任务归属) · [技术决策](decisions/README.md) |
-| 提需求、报错、追踪待验收项 | [当前任务](../TODO.md) · [开发流程与模板](development.md) |
+| 提需求、报错、追踪待验收项 | [当前任务](../TODO.md) · [Android 任务详情](tasks.md) · [开发流程与模板](development.md) |
 | 查已解决问题、版本和防回归措施 | [关闭记录](../DONE.md) |
 | 本机引擎、Flutter 与协议 | [架构地图](architecture.md) |
 | 传输、设备控制、运行时与依赖 | [Android 技术概览](android-engineering.md) · [English](android-engineering.en.md) |
