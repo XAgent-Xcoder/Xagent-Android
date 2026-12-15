@@ -41,12 +41,14 @@ docs/                        架构、发布、路线图、用户指南（鸿蒙
 
 ## 命令
 
-按改动面选择验证，在 PR/报告里写实际执行的命令和结果。完整说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+按改动面选择验证，只跑受本次改动影响的测试文件，在 PR/报告里写实际执行的命令和结果。完整说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+**不要在本机跑全量测试**（`flutter test`、`dart test` 不带路径，或 `--concurrency` 全项目）。全量由 CI 在 `main` 和 PR 上执行；本机全量既慢又混入大量 golden/网络类环境失败，无法据此判断改动是否正确。本机只跑直接相关的测试文件，例如：
 
 ```bash
-(cd app && flutter pub get && flutter analyze && flutter test)   # Flutter 应用
-(cd packages/dsh_client && dart pub get && dart analyze && dart test)
-(cd packages/dsh_remote && dart pub get && dart analyze && dart test)
+(cd app && flutter analyze && flutter test test/<受影响目录或文件>)   # Flutter：只跑受影响用例
+(cd packages/dsh_client && dart analyze && dart test test/<受影响文件>)
+(cd packages/dsh_remote && dart analyze && dart test test/<受影响文件>)
 (cd sdk/plugin-kit && npm install && npm test)
 node --test runtime/tests/*.test.mjs                               # 引擎桥/补丁测试
 python3 app/tool/l10n_merge.py --check                             # 文案生成检查

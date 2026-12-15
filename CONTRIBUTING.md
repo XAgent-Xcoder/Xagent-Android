@@ -40,16 +40,18 @@
 **Flutter 应用：**
 
 ```bash
-(cd app && flutter pub get && flutter analyze && flutter test)
+(cd app && flutter pub get && flutter analyze && flutter test test/<受影响目录或文件>)
 ```
+
+本地只跑受本次改动影响的测试文件，不要跑全量 `flutter test`（不带路径）。全量由 CI 在 `main` 和 PR 上执行；本机全量既慢又混入大量 golden 和网络类环境失败，不能据此判断改动是否正确。
 
 **真机调界面（热重载）：** `tooling/dev-run.sh` 把 debug 包覆盖安装到手机上已有的 release 版，再挂上 Flutter，按 `r` 几秒内生效。它用 `adb install -r` 加 `flutter attach`，不用 `flutter run`，因为后者安装失败时会先卸载，清掉手机上的数据。debug 模式动画偏卡，只用来看布局、尺寸和颜色，判断流畅度要打 release 包。需要 `app/android/key.properties` 和手机上的包同一把 key。
 
 **Dart 通信包：**
 
 ```bash
-(cd packages/dsh_client && dart pub get && dart analyze && dart test)
-(cd packages/dsh_remote && dart pub get && dart analyze && dart test)
+(cd packages/dsh_client && dart pub get && dart analyze && dart test test/<受影响文件>)
+(cd packages/dsh_remote && dart pub get && dart analyze && dart test test/<受影响文件>)
 ```
 
 **插件 SDK：**
