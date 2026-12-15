@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/l10n.dart';
 import '../../notify/chat_alerts.dart' show approvalText, questionText;
@@ -29,6 +30,7 @@ import '../../voice/live_words.dart';
 import '../../voice/live_words_model.dart';
 import '../../voice/streaming_pcm.dart';
 import '../../state/agents_state.dart' show subagentParentProvider;
+import '../../state/app_info.dart';
 import '../../state/attachments.dart';
 import '../../state/balance_state.dart';
 import '../../state/chat_error_text.dart';
@@ -55,12 +57,14 @@ import '../../state/safe_mode_state.dart';
 import '../../state/session_modes.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
+import '../../state/subscriptions_state.dart' show subscriptionLabel;
 import '../../state/usage_state.dart';
 import '../../state/voice_state.dart';
 import '../../state/voice_model_state.dart';
 import '../../state/voice_settings.dart';
 import '../../state/workspaces_state.dart' show selectedWorkspaceProvider, workspaceTitle;
 import '../../usage/usage_stats.dart';
+import '../common/app_dialog.dart' show showAppDialog;
 import '../common/app_sheet.dart';
 import '../common/brief_notice.dart';
 import '../common/fluid_bits.dart';
@@ -70,9 +74,12 @@ import '../common/smooth_size.dart';
 import '../common/status_dot.dart';
 import '../features/all_features_page.dart';
 import '../features/session_export_page.dart';
+import '../onboarding/api_key_page.dart';
 import '../onboarding/local_install.dart';
 import '../pets/pet_perch.dart';
 import '../pets/pet_stage.dart';
+import '../providers/providers_page.dart' show ProvidersPage;
+import '../providers/subscription_sheet.dart' show showSubscriptionLogin;
 import '../plugins/native/composer_strip.dart' show ComposerStripSlot;
 import '../plugins/native/native_composer_bar.dart';
 import '../plugins/native/native_taps.dart' show NativeComposerHost, NativeComposerScope, runNativeAction;
@@ -119,6 +126,9 @@ import 'widgets/plus_panel.dart';
 import 'widgets/quote_chip.dart';
 import 'widgets/read_only_bar.dart';
 import 'widgets/unknown_results_banner.dart';
+
+/// What the send-time missing-key dialog resolves to.
+enum _KeyChoice { create, enter, cancel }
 
 /// 聊天页:玻璃顶栏 + 消息列表 + 玻璃输入条。
 ///
@@ -722,12 +732,106 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     }
   }
 
+  /// The provider a send would go to on this Host: the session's model, else
+  /// the new-chat pick or the catalog default. Null for an external Agent,
+  /// which picks its own model on the Host.
+  String? get _neededProvider {
+    final sessionId = ref.read(currentSessionProvider);
+    final managed = sessionId == null ? ref.read(pendingManagedAgentProvider) : ref.read(managedSessionProvider(sessionId));
+    if (managed != null) return null;
+    final selection = sessionId != null
+        ? ref.read(chatProvider(sessionId)).model
+        : (ref.read(pendingManagedAgentProvider) != null
+              ? ref.read(managedDraftModelProvider)
+              : ref.read(pendingModelProvider));
+    return selection?.provider ?? (ref.read(currentModelCatalogProvider)?.defaultSelection)?.provider;
+  }
+
+  /// AND-FEAT-007: before a send on the local engine, does the chosen model
+  /// lack a usable credential? Read straight from the engine's own catalog
+  /// ([modelNeedsCredentials]) — a remote host answers through its own
+  /// account, so the check never applies there.
+  bool _modelNeedsKey() {
+    if (!ref.read(activeHostProvider).isLocal) return false;
+    final catalog = ref.read(currentModelCatalogProvider);
+    // No catalog (offline, still listing, no engine): nothing to judge by.
+    if (catalog == null) return false;
+    final sessionId = ref.read(currentSessionProvider);
+    final managed = sessionId == null ? ref.read(pendingManagedAgentProvider) : ref.read(managedSessionProvider(sessionId));
+    // An external Agent picks its own model on the Host; the catalog is not ours.
+    if (managed != null) return false;
+    final selection = sessionId != null
+        ? ref.read(chatProvider(sessionId)).model
+        : (ref.read(pendingManagedAgentProvider) != null
+              ? ref.read(managedDraftModelProvider)
+              : ref.read(pendingModelProvider));
+    return modelNeedsCredentials(catalog, selection);
+  }
+
+  /// You can enter 本机 and browse with no key; only a send to a model that
+  /// has none is gated. Nothing is consumed: the draft, attachments and
+  /// session stay, and the person taps send again after configuring.
+  Future<void> _explainMissingKey(String provider) async {
+    final l10n = context.l10n;
+    final isSubscription = Subscription.fromWire(provider) != null;
+    final label = switch (provider) {
+      'deepseek-official' || 'deepseek-account' => l10n.chatProviderDeepSeek,
+      _ when isSubscription => subscriptionLabel(Subscription.fromWire(provider)!),
+      _ => l10n.chatProviderCustom,
+    };
+    final choice = await showAppDialog<_KeyChoice>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(l10n.chatModelKeyNeededTitle),
+        content: Text(l10n.chatModelKeyNeededBody(label)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, _KeyChoice.cancel), child: Text(l10n.commonCancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, _KeyChoice.create),
+            child: Text(l10n.chatModelKeyNeededCreate),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, _KeyChoice.enter),
+            child: Text(isSubscription ? l10n.commonSignIn : l10n.chatModelKeyNeededEnter),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case _KeyChoice.create:
+        final ok = await launchUrl(Uri.parse(AppInfo.xcodexKeys), mode: LaunchMode.externalApplication);
+        if (!ok && mounted) {
+          await Clipboard.setData(const ClipboardData(text: AppInfo.xcodexKeys));
+          if (mounted) _composerToast(appL10n.shellBrowserUrlCopied);
+        }
+      case _KeyChoice.enter:
+        if (isSubscription) {
+          await showSubscriptionLogin(context, Subscription.fromWire(provider)!);
+        } else {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => provider == 'deepseek-official' || provider == 'deepseek-account'
+                ? const ApiKeyPage(onboarding: false)
+                : const ProvidersPage()),
+          );
+        }
+      case _KeyChoice.cancel:
+        break;
+    }
+  }
+
   Future<void> _send({SendMode mode = SendMode.now}) async {
     // The `@` picker is open on a typed name: sending picks its marked row.
     if (_mentions.pickHighlighted()) return;
     final typed = _input.text.trim();
     final drafts = _drafts;
     if ((typed.isEmpty && drafts.isEmpty) || _creating != null || _syncWait != null) return;
+    // A model that needs a key: ask for it before anything is created or sent.
+    // The draft, attachments and session stay; send again after configuring.
+    if (_modelNeedsKey()) {
+      await _explainMissingKey(_neededProvider ?? 'deepseek-official');
+      return;
+    }
     final pendingAgent = ref.read(currentSessionProvider) == null ? ref.read(pendingManagedAgentProvider) : null;
     if (pendingAgent != null && drafts.isNotEmpty) {
       _toast(appL10n.managedDraftAttachments);
@@ -870,6 +974,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   Future<void> _resend(String sessionId, String text, List<DraftAttachment> images) async {
     final client = ref.read(activeConnectionProvider).value?.client;
     if (client == null) return;
+    // The same missing-key gate as 发送: no model to send to, so ask for a key
+    // and keep the retry for after it (the composer puts the text back below).
+    if (_modelNeedsKey()) {
+      await _explainMissingKey(_neededProvider ?? 'deepseek-official');
+      final (:quote, :body) = splitQuote(text);
+      _giveBack(sessionId, quote == null ? text : body, images, quote: quote);
+      return;
+    }
     final generation = client.mux.generation;
     final ok = await ref.read(chatProvider(sessionId).notifier).send(text, attachments: images);
     if (ok || !_sameConnection(client, generation)) return;

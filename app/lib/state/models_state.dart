@@ -114,6 +114,23 @@ class PendingModelController extends Notifier<ModelSelection?> {
 
 final pendingModelProvider = NotifierProvider<PendingModelController, ModelSelection?>(PendingModelController.new);
 
+/// Whether a send to [selection] on the **local engine** needs a model
+/// credential the Host does not have yet.
+///
+/// [ModelCatalog.routableProviders] is the engine's own answer ("at least one
+/// available model right now"): DSH lists a provider only while it holds a
+/// usable credential, so it is authoritative and needs no key-copy of its
+/// logic here. Subscriptions (ChatGPT / Claude) ride the engine's stored
+/// grant, which the catalog counts too. A null catalog — still listing, or no
+/// engine — is not "missing", so no gate.
+bool modelNeedsCredentials(ModelCatalog? catalog, ModelSelection? selection) {
+  if (catalog == null) return false;
+  if (selection != null) return !catalog.routableProviders.contains(selection.provider);
+  // Nothing picked and nothing defaulted: with no callable provider at all
+  // (a fresh engine before a key exists), there is no model to send to.
+  return catalog.routableProviders.isEmpty;
+}
+
 /// Catalog entry for the exact provider/model route in [selection].
 /// A same-named model on another provider is not the active selection.
 ModelInfo? findModel(ModelCatalog? catalog, ModelSelection? selection) {

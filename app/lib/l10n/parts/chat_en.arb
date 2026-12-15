@@ -320,5 +320,18 @@
   "chatGoalStateSemantics": "Goal, {objective}, {state}",
   "chatTodoItemSemantics": "{content}, {state}",
   "chatMentionSemantics": "{kind}: {label}",
-  "chatArtifactSemantics": "{name}, {description}"
+  "chatArtifactSemantics": "{name}, {description}",
+  "chatModelKeyNeededTitle": "Add a model key first",
+  "chatModelKeyNeededBody": "“{provider}” has no usable key yet; configure one to send. Your message is kept in the composer.",
+  "@chatModelKeyNeededBody": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "chatModelKeyNeededCreate": "Create an API key",
+  "chatModelKeyNeededEnter": "Enter key",
+  "chatProviderDeepSeek": "DeepSeek",
+  "chatProviderCustom": "Other provider"
 }

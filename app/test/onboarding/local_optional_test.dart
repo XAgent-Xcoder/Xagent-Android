@@ -469,17 +469,19 @@ void main() {
       expect(container.read(activeHostProvider), HostRef.local);
     });
 
-    testWidgets('no model yet: on to 连接 DeepSeek, and leaving it does not come back', (tester) async {
-      final (runtime, container) = await pump(tester, settings: const AppSettings(loaded: true));
+    testWidgets('no model yet: straight into 本机, no forced 连接 DeepSeek', (tester) async {
+      // AND-FEAT-007: the model key is asked for at send time, not as a wall
+      // after the install. Installing with no key goes back to the origin host
+      // with 本机 selected, and no "configured" flag is written.
+      final (runtime, container) = await pump(tester, settings: const AppSettings(loaded: true), useWhenDone: true);
       await tester.tap(find.widgetWithText(FilledButton, '安装'));
       await _frames(tester, 3);
       runtime.emit(stoppedStatus);
       await _frames(tester, 20);
-      expect(find.byType(ConnectPage), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await _frames(tester);
+      expect(find.byType(ConnectPage), findsNothing, reason: 'no forced key page');
       expect(find.text('open'), findsOneWidget);
-      expect(container.read(onboardingPrefsProvider).keySkipped, isTrue);
+      expect(container.read(activeHostProvider), HostRef.local);
+      expect(container.read(onboardingPrefsProvider).keySkipped, isFalse, reason: 'no fake configured state');
     });
 
     testWidgets('a full phone hears it before installing', (tester) async {

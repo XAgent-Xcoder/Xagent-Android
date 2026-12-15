@@ -771,5 +771,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "chatModelKeyNeededTitle": "先配置模型密钥",
+  "chatModelKeyNeededBody": "「{provider}」还没有可用的密钥，配置后才能发送。消息已留在输入框。",
+  "@chatModelKeyNeededBody": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "chatModelKeyNeededCreate": "去创建 API Key",
+  "chatModelKeyNeededEnter": "填写密钥",
+  "chatProviderDeepSeek": "DeepSeek",
+  "chatProviderCustom": "其他渠道"
 }

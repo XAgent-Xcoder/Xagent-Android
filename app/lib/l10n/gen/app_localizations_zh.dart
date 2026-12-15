@@ -4718,6 +4718,26 @@ class L10nZh extends L10n {
   }
 
   @override
+  String get chatModelKeyNeededTitle => '先配置模型密钥';
+
+  @override
+  String chatModelKeyNeededBody(String provider) {
+    return '「$provider」还没有可用的密钥，配置后才能发送。消息已留在输入框。';
+  }
+
+  @override
+  String get chatModelKeyNeededCreate => '去创建 API Key';
+
+  @override
+  String get chatModelKeyNeededEnter => '填写密钥';
+
+  @override
+  String get chatProviderDeepSeek => 'DeepSeek';
+
+  @override
+  String get chatProviderCustom => '其他渠道';
+
+  @override
   String get commonCancel => '取消';
 
   @override

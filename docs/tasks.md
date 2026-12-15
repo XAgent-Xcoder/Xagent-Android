@@ -34,7 +34,20 @@
 - 选择本机模式，使用 Xcodex 账号登录即可进入。已有登录态直接复用，进入和浏览不强制填写 DeepSeek API Key。首次调用需要 Key 的模型时，缺少可用配置才引导注册并配置 Key。注册入口与支持的服务商待确认。
 - 已定位安装完成后的 ConnectPage 跳转。账号凭据与模型 Key 分开，保留已有配置，实施前确认身份边界与回退方案。回退时恢复旧引导，不清除配置。
 - 验收覆盖新装无 Key、已登录重启、已有有效配置、取消申请后仍可浏览、补齐后在原会话成功调用且不重复发送。远程主机不触发本机 Key 引导。记录真实账号和设备结果。
-- 开发待确认方案 · 测试未测 · 验收待验收 · 发布待发布 · 上线验证待验证。
+- 开发进行中（2026-12-14，`main`）· 桌面测试通过 · 验收待真机 · 发布待发布 · 上线验证待验证。
+
+### 确认的身份边界（2026-12-14）
+
+- 进入本机**不要求登录 Xcodex**，不弹 Key；只有发送到「当前模型没有可用凭据」时才提示。
+- 缺 Key 时引导到自有建 Key 页面 `https://xcodex.vip/keys`（`AppInfo.xcodexKeys`）；DeepSeek 可复用 `ApiKeyPage(onboarding:false)` 填写，订阅走订阅登录，其他渠道进渠道配置。取消后草稿保留。
+
+### 进展
+
+- 步骤 2：`LocalInstallPage._done` 不再在安装后强制跳 `ConnectPage`、不再写 `keySkipped`；安装完成直接回到发起页并选中本机。取消/失败保留原主机。
+- 步骤 1/3：本机连接无需账号（现状），新增发送前检查 `modelNeedsCredentials(catalog, selection)`——用引擎 `routableProviders`（有可用凭据才列出该 provider）作为权威，仅本机生效；远程主机与外部 Agent 不触发。`_send` 与 `_resend` 均先查。
+- 步骤 4：缺 Key 弹窗显示所选服务商 + 「去创建 API Key」（开 `xcodex.vip/keys`）+ 配置入口 + 取消；不消费草稿/附件/会话，配置后由用户再点发送，不自动重投。
+- 测试：新增 `test/chat/model_credentials_test.dart`（判定逻辑）与 `test/chat/model_key_gate_test.dart`（本机无 Key 拦截并留草稿、有可用模型直接发送、远程主机不拦）。更新 `local_optional_test.dart` 安装完成用例。
+- 未做/待真机：真实账号与设备的进入本机、首次调用、补齐后原会话发送；「已登录重启」「换账号」「订阅登录」在真机核对。
 
 ### 修改步骤
 

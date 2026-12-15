@@ -8666,6 +8666,42 @@ abstract class L10n {
   /// **'{name}，{description}'**
   String chatArtifactSemantics(String name, String description);
 
+  /// No description provided for @chatModelKeyNeededTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'先配置模型密钥'**
+  String get chatModelKeyNeededTitle;
+
+  /// No description provided for @chatModelKeyNeededBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{provider}」还没有可用的密钥，配置后才能发送。消息已留在输入框。'**
+  String chatModelKeyNeededBody(String provider);
+
+  /// No description provided for @chatModelKeyNeededCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'去创建 API Key'**
+  String get chatModelKeyNeededCreate;
+
+  /// No description provided for @chatModelKeyNeededEnter.
+  ///
+  /// In zh, this message translates to:
+  /// **'填写密钥'**
+  String get chatModelKeyNeededEnter;
+
+  /// No description provided for @chatProviderDeepSeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'DeepSeek'**
+  String get chatProviderDeepSeek;
+
+  /// No description provided for @chatProviderCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他渠道'**
+  String get chatProviderCustom;
+
   /// No description provided for @commonCancel.
   ///
   /// In zh, this message translates to:

@@ -5019,6 +5019,26 @@ class L10nEn extends L10n {
   }
 
   @override
+  String get chatModelKeyNeededTitle => 'Add a model key first';
+
+  @override
+  String chatModelKeyNeededBody(String provider) {
+    return '“$provider” has no usable key yet; configure one to send. Your message is kept in the composer.';
+  }
+
+  @override
+  String get chatModelKeyNeededCreate => 'Create an API key';
+
+  @override
+  String get chatModelKeyNeededEnter => 'Enter key';
+
+  @override
+  String get chatProviderDeepSeek => 'DeepSeek';
+
+  @override
+  String get chatProviderCustom => 'Other provider';
+
+  @override
   String get commonCancel => 'Cancel';
 
   @override

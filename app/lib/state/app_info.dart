@@ -38,6 +38,9 @@ abstract final class AppInfo {
   static const authorGithubUrl = 'https://github.com/Xcoder';
 
   static const deepseekPlatform = 'https://platform.deepseek.com/api_keys';
+
+  /// Where a model API key is created, for the send-time missing-key prompt.
+  static const xcodexKeys = 'https://xcodex.vip/keys';
   static const remoteConsole = 'https://agent.xcodex.vip/app';
 
   /// The service credited under the DSH Remote card, as its handle and name.
