@@ -7,4 +7,4 @@
 | 编号 | 主题 | 下一步 | 详情链接 |
 | --- | --- | --- | --- |
 | AND-BUG-006 | P1 登录后返回原页面 | 真机验证 App 内收尾；Google 外部回跳待服务端确认 | [详情](docs/tasks.md#and-bug-006) |
-| AND-FEAT-007 | P1 本机模式按需配置 Key | 真机验证进入本机与首次发送引导 | [详情](docs/tasks.md#and-feat-007) |
+| AND-FEAT-007 | P1 本机模式按需配置 Key | 模拟器已验无账号/无 Key 路径；真机验账号相关路径 | [详情](docs/tasks.md#and-feat-007) |
