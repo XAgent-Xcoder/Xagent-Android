@@ -8,3 +8,4 @@
 | --- | --- | --- | --- |
 | AND-BUG-006 | P1 登录后返回原页面 | App 内收尾已修待真机；Google 外部回跳暂未复现，挂起保留 | [详情](docs/tasks.md#and-bug-006) |
 | AND-FEAT-007 | P1 本机模式按需配置 Key | 模拟器已验无账号/无 Key 路径；真机验账号相关路径 | [详情](docs/tasks.md#and-feat-007) |
+| AND-BUG-008 | P1 新桌面 0.3.0 被错判为旧协议 v1，手机拒绝连接 | 证据链已闭合；修桌面插件 `harnessSessionGeneration`，本仓改误导文案 | [详情](docs/tasks.md#and-bug-008) |

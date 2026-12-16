@@ -66,3 +66,12 @@
 3. **发送前按模型检查。** 在 `ui/chat/chat_screen.dart` 的 _send 做完空输入判断、尚未建会话或清草稿时调用共用检查，覆盖 _resend，并核对 `state/chat_state.dart` 的 send 及其他直接调用。只对本机且确需凭据的模型生效。按当前 provider 判断已有登录、Key 或自定义配置。`settings_state.dart` 的 hasModelAccess 仅代表存在 Key 或任意自定义渠道，不能证明当前模型可用。不要拿 Xcodex 登录令牌当模型密钥。
 4. **缺 Key 时保留输入。** 显示所选服务商、申请和配置入口、取消。DeepSeek 可复用 `ui/onboarding/api_key_page.dart` 的 ApiKeyPage(onboarding: false)，其他渠道进入相应配置页。避免并发弹窗。取消或配置失败时保留文本、附件和会话，成功后重新检查主机、模型及草稿，由用户再次点击发送，防止自动重复投递。
 5. 补未登录取消、已登录无 Key 完成安装、已有本机切换、重启、已配置模型、换账号、远程模式绕过检查的测试。真实设备记录进入本机和首次调用各自结果。若涉及账号间已有 Key 的归属变化，先确认迁移和回退，不清除旧配置。
+
+## AND-BUG-008
+
+- P1 · 2026-12-15 · 本机排查。新桌面 DeepSeek Harness 0.3.0-rc.2 升级后，手机连接报「主机上的 DSH 或远程插件需要更新」；旧桌面 0.1.5-rc.2 不存在此问题。
+- 根因（已核源码，证据链闭合）：桌面 xagent 远程插件 `~/.dsh/profiles/desktop/node_modules/xagent/packages/plugin/dist/index.js` 内 `harnessSessionGeneration(version)`（约 :126277）只把 `0.1.5+` 与 `0.2.x` 认作 v3，`0.3.x` 落入 `"legacy"`；握手处（约 :144111）据此上报 `harness.remote.v1`。手机客户端 `packages/dsh_remote/lib/src/account/remote_account.dart:1618` 收到 v1 即抛 `HARNESS_VERSION_INCOMPATIBLE`，文案「pre-0.1.5 DSH (Session format v1)」把 0.3.x 主机错称成旧版。
+- 影响：任何 harness 0.3.0-rc.x 桌面配新版手机 App 无法远程连接，且报错文案误导用户以为主机需要「更新」到 0.2.x——实际方向相反，是插件版本判定漏了 0.3。
+- 修复归属：① 桌面/harness 侧 `harnessSessionGeneration` 需把 `0.3.x` 纳入 v3（`minor >= 2` 或显式加 `minor === 3`），跨端协议变更，按 Xagent 公共契约流程在桌面仓处理；② 本仓仅改 `remote_account.dart:1623` 文案，把误导性的「pre-0.1.5」改为「该主机上报旧版会话格式（v1），与本客户端（Session V3）不兼容」。
+- 临时绕过（已验证有效）：桌面降回 0.1.5-rc.2 或保持 0.2.x，手机可正常连接。
+- 状态：证据已收集，待桌面仓修插件后真机复验；本仓文案改动待实施。
