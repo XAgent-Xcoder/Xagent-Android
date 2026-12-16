@@ -101,3 +101,7 @@
 4. **对话接线。** `app/lib/state/chat_state.dart`：暖屏改为读库尾部并灌入 transcript，`hasMoreHistory` 置真；远程/本机统一走库，watch 打开时传 `baselineSeq: transcript.newestSeq`（暖屏完成后才打开 watch）；快照、回填页、增量事件、`loadOlder` 回落主机的旧页都追加进库；`loadOlder` 在库里有更早事件时直接用本地页（最新 ≤500 条，凑满 50 条后到最近的 `turn/start` 截止）`prependHistory`，零 RPC；`session/not-found` 删该会话目录。删除 `ChatSnapshotCache.save/load/ChatSnapshot`（`saveRaw/loadRaw`、scope 与打码保留），`hosts_state.dart` 退出账号时同时清库。
 5. **空闲补拉。** `app/lib/state/idle_sync.dart`：门禁从 `relay` 扩到 `relay + ssh`；`IdleSyncPass` 改用 `WatchOptions(baselineSeq: 库尾, snapshotFirst: false)` 拿完整首快照，`cursor` 不超过库尾判 upToDate，非 resync 快照 `replace`，否则 `append`。相关测试迁到 `ChatStore`。
 6. **回归。** 只跑受影响文件：`packages/dsh_client` 的 `client_test`、`watch_*`、`session_baseline_test`；`app/test/state` 的 `chat_store_test`、`chat_snapshot_cache_test`、`idle_sync_*`、`read_list_refresh_test`、`session_deletion_test`；`app/test/chat` 中覆盖 `loadOlder` 的用例。真机按验收条件逐条核对，桌面结果不能替代。
+
+### 进展
+
+- 2026-12-16 步骤 1 完成：`WatchOptions.baselineSeq`（可空）作为 `_lastSeq` 初值；首快照按 `_lastSeq >= 0` 判 resync，前向缺口由现成 gap ledger 回填；传了基线且首快照 `cursor < _lastSeq` 时以 `asInitial()` 发出非 resync 快照。`session/follow` 请求体不变。新增 `packages/dsh_client/test/session_baseline_test.dart` 5 个用例（缺口后台回填、重叠无 RPC、主机重建后整体替换、无基线行为与请求体不变、`snapshotFirst: false` 同步回填）。`dart analyze` 无新增问题；`dart test --concurrency=1 test/session_baseline_test.dart test/client_test.dart test/watch_generation_recovery_test.dart` 31 个全部通过。`packages/dsh_remote/test/remote_client_test.dart` 35 个通过。

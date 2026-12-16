@@ -1323,6 +1323,21 @@ final class SessionSnapshotEvent extends DshEvent {
         isResync: isResync,
         followEpoch: followEpoch ?? this.followEpoch,
       );
+
+  /// The same snapshot as an initial one: consumers replace their log instead
+  /// of merging, because the Host's log no longer reaches what they hold.
+  SessionSnapshotEvent asInitial() => SessionSnapshotEvent(
+    sessionId: sessionId,
+    header: header,
+    cursor: cursor,
+    events: events,
+    hasMore: hasMore,
+    projections: projections,
+    assistantRevision: assistantRevision,
+    activeAttempt: activeAttempt,
+    isResync: false,
+    followEpoch: followEpoch,
+  );
 }
 
 /// In-flight model attempt carried by a follow snapshot.

@@ -72,7 +72,12 @@ class WatchOptions {
     this.includeSyncEvents = false,
     this.hostRequestGrace = const Duration(seconds: 3),
     this.snapshotFirst = true,
+    this.baselineSeq,
   });
+
+  /// Newest durable seq the caller already holds; the first snapshot then
+  /// merges by `seq` into that log instead of replacing it.
+  final int? baselineSeq;
 
   /// Request activation on a confirmed compatible Host. Passive readers keep
   /// this false. Unknown releases and carriers without release evidence omit it.
@@ -1037,7 +1042,7 @@ class _SessionWatch {
   StreamSubscription<DshConnectionState>? _stateSub;
   MuxStream? _current;
   bool _stopped = false;
-  int _lastSeq = -1;
+  late int _lastSeq = options.baselineSeq ?? -1;
   int? _assistantRevision;
   int _failures = 0;
   int _resyncs = 0;
@@ -1219,8 +1224,10 @@ class _SessionWatch {
         await for (final item in stream.items) {
           if (_stopped) break;
           if (!opened) {
-            final first = parseFollowFrame(sessionId, item, isResync: _lastSeq >= 0);
+            var first = parseFollowFrame(sessionId, item, isResync: _lastSeq >= 0);
             if (first is! SessionSnapshotEvent) throw const _Resync('follow opened without snapshot');
+            // A Host log below the baseline was rebuilt; merging would keep stale events.
+            if (options.baselineSeq != null && first.cursor < _lastSeq) first = first.asInitial();
             await _onSnapshot(first);
             opened = true;
             if (options.activate) {
