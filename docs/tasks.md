@@ -75,3 +75,28 @@
 - 修复归属：① 桌面/harness 侧 `harnessSessionGeneration` 需把 `0.3.x` 纳入 v3（`minor >= 2` 或显式加 `minor === 3`），跨端协议变更，按 Xagent 公共契约流程在桌面仓处理；② 本仓仅改 `remote_account.dart:1623` 文案，把误导性的「pre-0.1.5」改为「该主机上报旧版会话格式（v1），与本客户端（Session V3）不兼容」。
 - 临时绕过（已验证有效）：桌面降回 0.1.5-rc.2 或保持 0.2.x，手机可正常连接。
 - 状态：证据已收集，待桌面仓修插件后真机复验；本仓文案改动待实施。
+
+## AND-FEAT-009
+
+- P2 · Android 开发待认领 · 2026-12-16 · 基线 `768bf14`。方案与代码入口见[远程对话本地优先存储](design/local-chat-store.md)。
+- 场景与范围：仅 Android。远程主机（DSH Remote / SSH）的对话事件在 App 私有目录持久化，进会话先读本地、只补主机新增，滚动旧历史不再发 `session/page`；本机 PRoot 引擎与 iOS/鸿蒙行为不变。
+- 非目标：不替换主机 `/root/.dsh/sessions` 的权威地位（本地只读镜像）；不做会话列表本地化、跨设备同步、分享导入导出；不碰草稿。
+- 验收条件（给定/执行/应看到）：
+  - 给定一台远程主机和一个已打开过、有 500 条以上历史的会话。执行：杀进程后重进。应看到：正文在连通前已可读；连通后只对本地与窗口之间的缺口发 `session/page`，不重拉已存范围。
+  - 给定同一会话已滚到最早一页。执行：断网后向上滚动。应看到：已入库历史继续可读，无错误弹窗；到库首才提示需要连接。
+  - 给定含图片的会话。执行：看过一张图后划走再划回。应看到：第二次不产生 `session/attachment` 请求（真机抓包或日志核对）。
+  - 给定磁盘占用超过 1 GiB 或多台主机。执行：打开最久未用的会话。应看到：该会话按无缓存处理（重拉窗口），其余会话不受影响。
+  - 给定退出账号。执行：重新进入。应看到：上一账号的库文件与该会话图片字节均已删除。
+- 兼容与恢复：`dsh_client` 只加 `WatchOptions.baselineSeq`（可空，默认 -1 即现行为），不传的调用方字节级不变；主机与协议零改动。库损坏整文件作废、回退无基线；淘汰后重开从主机重建。无开关，用户无配置项。
+- 开发进行中（2026-12-16，`main`，基线 `768bf14`）· 步骤 1、2 可并行，步骤 3 起串行 · 测试待执行 · 验收待真机 · 发布待发布 · 上线验证待验证。
+
+### 修改步骤
+
+路径相对仓库根目录。步骤 1（`packages/dsh_client`）与步骤 2（`app/lib/state/chat_store.dart`）无文件交叉，并行；步骤 3 起依赖两者，串行。
+
+1. **`dsh_client` 加基线。** `packages/dsh_client/lib/src/session_api.dart`：`WatchOptions.baselineSeq`（`int?`，null 视为 -1，即今天行为）。`_SessionWatch._lastSeq` 以它初始化，首快照照 `_lastSeq >= 0` 判 resync，前向缺口走现成 gap ledger 回填。新增一条：传了基线且首快照 `cursor < _lastSeq`（主机日志已重建或截断）时按非 resync 发出，调用方整体重建。不传基线的路径不经过新分支。测试 `packages/dsh_client/test/session_baseline_test.dart` 覆盖：基线之后有缺口的常见情形（先发窗口，再 `session/page` 回填 `baseline+1 .. firstSeq-1`，合并后无重复 seq）；窗口与基线重叠（resync，无 RPC）；`cursor < baseline`（非 resync）；不传基线与非 resync 首快照一致。验证：`cd packages/dsh_client && dart analyze && dart test --concurrency=1 test/session_baseline_test.dart test/client_test.dart`。
+2. **新增本地库。** `app/lib/state/chat_store.dart`：根目录 `getApplicationSupportDirectory()/chat_store/`，每个会话一个目录 `<scope>/<sessionId>/`，事件写 `events.jsonl`（每行 `{seq, time, type, data}`，写前 `maskCredentials`，文件内按 seq 升序），图片字节写 `media/<attachmentId>`。`load` 只读文件尾 4 MiB 并返回最新 ≤1500 条 / ≤2 MiB（与现渲染缓存上限一致）及 `firstSeq`/`lastSeq`；`append` 只落与已存范围连续的事件（范围内去重、尾部追加、头部补页时整文件重排后临时文件 + rename），不连续的暂存内存等下一次 `append`；`replace` 整文件重写（主机重建）；`deleteSession`、`clearAccount`；预算 1 GiB 全局（事件 + 字节），超出按文件 mtime 最旧的会话整体淘汰，低空间以写入失败即停写实现。测试 `app/test/state/chat_store_test.dart` 覆盖追加去重与连续性、尾部 seed、坏文件作废与末行不完整丢弃、replace、删除、退出清理、LRU、字节缓存、打码。验证：`cd app && flutter analyze && flutter test --concurrency=1 test/state/chat_store_test.dart`。
+3. **图片字节缓存。** `app/lib/state/attachments.dart` 的 `sessionImageProvider` 先查库的 `media/<attachmentId>`，命中直接返回（未连接也可读）；未命中才 `session/attachment`，取到后落盘，写失败忽略。
+4. **对话接线。** `app/lib/state/chat_state.dart`：暖屏改为读库尾部并灌入 transcript，`hasMoreHistory` 置真；远程/本机统一走库，watch 打开时传 `baselineSeq: transcript.newestSeq`（暖屏完成后才打开 watch）；快照、回填页、增量事件、`loadOlder` 回落主机的旧页都追加进库；`loadOlder` 在库里有更早事件时直接用本地页（最新 ≤500 条，凑满 50 条后到最近的 `turn/start` 截止）`prependHistory`，零 RPC；`session/not-found` 删该会话目录。删除 `ChatSnapshotCache.save/load/ChatSnapshot`（`saveRaw/loadRaw`、scope 与打码保留），`hosts_state.dart` 退出账号时同时清库。
+5. **空闲补拉。** `app/lib/state/idle_sync.dart`：门禁从 `relay` 扩到 `relay + ssh`；`IdleSyncPass` 改用 `WatchOptions(baselineSeq: 库尾, snapshotFirst: false)` 拿完整首快照，`cursor` 不超过库尾判 upToDate，非 resync 快照 `replace`，否则 `append`。相关测试迁到 `ChatStore`。
+6. **回归。** 只跑受影响文件：`packages/dsh_client` 的 `client_test`、`watch_*`、`session_baseline_test`；`app/test/state` 的 `chat_store_test`、`chat_snapshot_cache_test`、`idle_sync_*`、`read_list_refresh_test`、`session_deletion_test`；`app/test/chat` 中覆盖 `loadOlder` 的用例。真机按验收条件逐条核对，桌面结果不能替代。
