@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show FileSystemException;
 import 'dart:math';
 
 import 'package:dsh_client/dsh_client.dart';
@@ -10,7 +11,7 @@ import '../l10n/l10n.dart';
 import '../usage/usage_stats.dart';
 import 'attachments.dart';
 import 'chat_error_text.dart';
-import 'chat_snapshot_cache.dart';
+import 'chat_store.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
 import 'models_state.dart';
@@ -463,7 +464,7 @@ class ChatController extends Notifier<ChatState> {
   ChatController(this.sessionId);
 
   final String sessionId;
-  final ChatTranscript _transcript = ChatTranscript();
+  ChatTranscript _transcript = ChatTranscript();
   StreamSubscription<DshEvent>? _sub;
   StreamSubscription<DshConnectionState>? _states;
   Timer? _flush;
@@ -520,25 +521,18 @@ class ChatController extends Notifier<ChatState> {
   /// replacement attachment is a new submission even with the same name.
   ({String content, String requestId})? _unsettled;
 
-  /// The cold-start cache has already been offered to this transcript (once per
-  /// process life: a warm transcript must not be repainted from stale bytes).
-  bool _cacheWarmed = false;
+  /// The store scope the transcript was seeded from; a dependency rebuild on
+  /// another host with the same session id seeds again from that host's store.
+  String? _seededScope;
 
-  /// The cache key's account boundary: the relay's server origin (a conversation
-  /// on one server is not another's), or a fixed token for the on-device engine
-  /// and SSH hosts, which have no account.
-  String _cacheAccountScope(HostRef host) {
-    switch (host.kind) {
-      case HostKind.relay:
-        return ref.read(relayBackendProvider).serverLabel;
-      case HostKind.local:
-        return 'local';
-      case HostKind.ssh:
-        return 'ssh';
-      case HostKind.orca:
-        return 'orca';
-    }
-  }
+  /// The store scope for [host]: the relay's server origin is the account
+  /// boundary (a conversation on one server is not another's); the on-device
+  /// engine and SSH hosts have no account.
+  String _storeScope(HostRef host) => ChatStore.scopeFor(
+    hostKind: host.kind.name,
+    hostId: host.id,
+    relayServerLabel: host.kind == HostKind.relay ? ref.read(relayBackendProvider).serverLabel : null,
+  );
 
   /// Device minus Host clock; null until a live event was seen (and always
   /// null on the on-device engine, which shares the clock).
@@ -644,12 +638,11 @@ class ChatController extends Notifier<ChatState> {
     });
     // A cold start (or a process that was killed) has an empty transcript until
     // the tunnel is up and the `session/follow` snapshot lands. Warm it from
-    // the last rendered events so the first screen shows the body at 0 ms. The
-    // authoritative snapshot clears and replaces the warm events; a live
-    // transcript is never repainted from stale bytes. Warmed before the
-    // not-connected return below: that is exactly the moment the cache exists
-    // for — there is no client yet, but the body must still be readable.
-    _warmFromCache();
+    // the store's tail so the first screen shows the body at 0 ms. Warmed
+    // before the not-connected return below: that is exactly the moment the
+    // store exists for — there is no client yet, but the body must still be
+    // readable.
+    _warmFromStore();
     // Not connected is a screen state (the composer explains it), not an
     // error. What was loaded stays until a new snapshot replaces it.
     if (client == null) return _retained(loading: false);
@@ -677,56 +670,53 @@ class ChatController extends Notifier<ChatState> {
     return _retained(loading: _transcript.items.isEmpty);
   }
 
-  /// Loads the cold-start cache into the transcript so a killed process's
-  /// conversation is readable before the tunnel is up. Fires at most once per
-  /// process life: a transcript that already has content is warm and must not
-  /// be repainted from stale bytes.
-  void _warmFromCache() {
-    if (_cacheWarmed || _transcript.items.isNotEmpty || _transcript.oldestSeq != null) return;
-    _cacheWarmed = true;
-    final host = ref.read(activeHostProvider);
-    unawaited(
-      ChatSnapshotCache.instance().then(
-        (cache) => cache.load(
-          ChatSnapshotCache.scopeKey(
-            accountScope: _cacheAccountScope(host),
-            hostKind: host.kind.name,
-            hostId: host.id,
-          ),
-          sessionId,
-        ),
-      ).then((snapshot) {
-        if (!ref.mounted || snapshot == null || snapshot.isEmpty) return;
-        for (final event in snapshot.events) {
-          final parsed = parseCachedEvent(event);
-          if (parsed == null) continue;
-          _transcript.apply(parsed);
-        }
-        _publish();
-      }).catchError((Object _) {}),
-    );
+  /// Seeds the transcript from the store's tail for the active host, once per
+  /// scope: a transcript that already holds this host's events is never
+  /// repainted from stale bytes. A host switch starts a new transcript, so the
+  /// previous host's events are not merged into the new host's snapshot.
+  void _warmFromStore() {
+    final scope = _storeScope(ref.read(activeHostProvider));
+    if (scope == _seededScope) return;
+    _seededScope = scope;
+    _transcript = ChatTranscript();
+    _commands.removeWhere((_, c) => c.seq != null);
+    final stored = ref.read(chatStoreProvider)?.load(scope, sessionId);
+    if (stored == null) return;
+    for (final event in stored.events) {
+      _transcript.apply(event);
+    }
+    // The Host's log starts at seq 0: a store that starts later leaves
+    // older history for `loadOlder`, from the store or the Host.
+    _transcript.hasMoreHistory = stored.firstSeq > 0;
   }
 
-  /// Persists the just-applied snapshot so the next cold start opens at 0 ms.
-  /// Saves only the durable, rendered events and the conversation title — the
-  /// cache is app-private and credential-masked, never secrets.
-  void _saveCacheSnapshot() {
-    final events = _transcript.events.toList();
+  /// Persists what the person just saw: a non-resync snapshot rebuilt the
+  /// session and replaces the file; everything else appends in seq order.
+  void _persist(List<SessionLogEvent> events, {bool replace = false}) {
     if (events.isEmpty) return;
-    final host = ref.read(activeHostProvider);
-    unawaited(
-      ChatSnapshotCache.instance().then((cache) => cache.save(
-        ChatSnapshotCache.scopeKey(
-          accountScope: _cacheAccountScope(host),
-          hostKind: host.kind.name,
-          hostId: host.id,
-        ),
-        sessionId,
-        events,
-        title: _transcript.title,
-        hasMore: _transcript.hasMoreHistory,
-      )).catchError((Object _) {}),
-    );
+    _withStore((store, scope) => replace ? store.replace(scope, sessionId, events) : store.append(scope, sessionId, events));
+  }
+
+  /// Runs [op] against the store under the scope the transcript was seeded
+  /// from; nothing when there is none. A full or read-only disk degrades to
+  /// no cache, never a lost event.
+  void _withStore(Future<void> Function(ChatStore store, String scope) op) {
+    final scope = _seededScope;
+    final store = scope == null ? null : ref.read(chatStoreProvider);
+    if (scope == null || store == null) return;
+    unawaited(_storeWrite(store, scope, op));
+  }
+
+  Future<void> _storeWrite(
+    ChatStore store,
+    String scope,
+    Future<void> Function(ChatStore store, String scope) op,
+  ) async {
+    try {
+      await op(store, scope);
+    } on FileSystemException {
+      // The next write's budget check tries again.
+    }
   }
 
   /// How long the app may be out of sight before a running conversation on a
@@ -916,6 +906,9 @@ class ChatController extends Notifier<ChatState> {
               if (!current()) return false;
               return _activationAllowed;
             },
+            // What this transcript already holds: the snapshot then merges into
+            // it, and a Host log rebuilt below it replaces it.
+            baselineSeq: _transcript.newestSeq,
           ),
         )
         .listen(
@@ -963,6 +956,7 @@ class ChatController extends Notifier<ChatState> {
             final before = reconcile ? _inboxIds() : const <String>{};
             if (event is SessionSnapshotEvent) _trackSnapshotClaims(event.events);
             final changed = _transcript.apply(event);
+            if (event is SessionLogEvent) _persist([event]);
             if (_awayLong && !_quiet && _transcript.running) scheduleMicrotask(_quietIfRunning);
             if (reconcile) {
               final removed = before.difference(_inboxIds());
@@ -1026,9 +1020,7 @@ class ChatController extends Notifier<ChatState> {
               _synchronized = true;
               // One publication: no ready state containing the old inbox.
               _publish(freshSnapshot: true);
-              // The authoritative snapshot is on screen now: persist it so the
-              // next cold start opens at 0 ms.
-              _saveCacheSnapshot();
+              _persist(event.events, replace: !event.isResync);
               if (!_syncReady.isCompleted) _syncReady.complete(true);
               _activateInteraction();
             } else if (changed) {
@@ -1040,8 +1032,10 @@ class ChatController extends Notifier<ChatState> {
             _watchEnded = true;
             _markSyncing();
             if (!_syncReady.isCompleted) _syncReady.complete(false);
-            // Deleted elsewhere: back to a new chat, nothing to report.
+            // Deleted elsewhere: back to a new chat, nothing to report, and
+            // its mirror must not outlive the Host's session.
             if (e is DshRemoteException && e.code == 'session/not-found') {
+              _withStore((store, scope) => store.deleteSession(scope, sessionId));
               if (ref.read(currentSessionProvider) == sessionId) {
                 ref.read(currentSessionProvider.notifier).select(null);
               }
@@ -2207,20 +2201,35 @@ class ChatController extends Notifier<ChatState> {
   }
 
   Future<void> loadOlder() async {
-    final client = _client;
     final oldest = _transcript.oldestSeq;
-    if (client == null || oldest == null || !_transcript.hasMoreHistory || state.loadingOlder) {
+    if (oldest == null || !_transcript.hasMoreHistory || state.loadingOlder) return;
+    final owner = ref;
+    final scope = _seededScope;
+    final request = _historyRead = Object();
+    bool reading() => owner.mounted && identical(_historyRead, request) && identical(scope, _seededScope);
+    state = state.copyWith(loadingOlder: true);
+    // The store may hold this page already (paged before, or synced in the
+    // background): read it before asking the Host, which also works offline.
+    final store = scope == null ? null : ref.read(chatStoreProvider);
+    final local = store == null ? null : await store.pageBefore(scope!, sessionId, beforeSeq: oldest);
+    if (!reading()) return;
+    if (local != null && local.events.isNotEmpty) {
+      _historyRead = null;
+      _transcript.prependHistory(local);
+      _transcript.events.forEach(_applyCommandEvent);
+      state = state.copyWith(loadingOlder: false);
+      _publish();
       return;
     }
-    final owner = ref;
+    final client = _client;
+    if (client == null) {
+      _historyRead = null;
+      state = state.copyWith(loadingOlder: false);
+      return;
+    }
     final generation = client.mux.generation;
-    final request = _historyRead = Object();
     bool current() =>
-        owner.mounted &&
-        identical(_historyRead, request) &&
-        identical(_client, client) &&
-        identical(client.mux.generation, generation);
-    state = state.copyWith(loadingOlder: true);
+        reading() && identical(_client, client) && identical(client.mux.generation, generation);
     try {
       // Same window as the official web client: back to a turn start (at
       // least 50 messages, two turns), so the oldest loaded turn keeps its
@@ -2234,6 +2243,7 @@ class ChatController extends Notifier<ChatState> {
       );
       if (!current()) return;
       _transcript.prependHistory(page);
+      _persist(page.events);
       _dropEchoed(page.events);
       // A done event may have arrived before its run was loaded. Fold the
       // merged log in seq order so paging cannot resurrect a finished command.

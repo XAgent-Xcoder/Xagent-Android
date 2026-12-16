@@ -15,7 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dsh_client/dsh_client.dart' show SessionLogEvent;
+import 'package:dsh_client/dsh_client.dart' show HistoryPage, SessionLogEvent, TurnStartedEvent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -53,13 +53,23 @@ class ChatStore {
   static const _tailBytes = 4 * 1024 * 1024;
   static const _maxEvents = 1500;
   static const _maxBytes = 2 * 1024 * 1024;
+  static const _pageChunk = 1024 * 1024;
+  static const _pageEvents = 500;
+  static const _pageMinEvents = 50;
 
   static ChatStore? _instance;
 
-  /// The process-wide store, rooted at the app's private support directory.
-  static Future<ChatStore> instance() async => _instance ??= ChatStore.at(
-    Directory(p.join((await getApplicationSupportDirectory()).path, 'chat_store')),
-  );
+  /// The process-wide store once [resolve] has run, which the app does before
+  /// its first frame; null before that, and nothing is cached.
+  static ChatStore? get instance => _instance;
+
+  static Future<void> resolve() async {
+    try {
+      _instance ??= ChatStore.at(Directory(p.join((await getApplicationSupportDirectory()).path, 'chat_store')));
+    } on Exception {
+      // No support directory to cache in: conversations come from the Host only.
+    }
+  }
 
   /// The store's scope for a host: the key `ChatSnapshotCache` addresses a
   /// conversation by, so one account boundary and one sign-out cover both.
@@ -80,7 +90,9 @@ class ChatStore {
 
   /// The newest events of a session on disk; null when absent or voided. The
   /// file's mtime is the session's last-opened time, so reading refreshes it.
-  Future<StoredChat?> load(String scope, String sessionId) async {
+  /// Synchronous: a cold start seeds its transcript from this before the
+  /// watch opens.
+  StoredChat? load(String scope, String sessionId) {
     final file = _eventsFile(scope, sessionId);
     final RandomAccessFile raf;
     try {
@@ -125,6 +137,67 @@ class ChatStore {
     } finally {
       raf.closeSync();
     }
+  }
+
+  /// The events stored before [beforeSeq], ascending: at most 500, cut at a
+  /// `turn/start` once 50 events and two turns remain (as the Host cuts
+  /// `session/page`), so the oldest loaded turn keeps its start. Empty when
+  /// the store holds nothing before [beforeSeq].
+  Future<HistoryPage> pageBefore(String scope, String sessionId, {required int beforeSeq}) async {
+    final file = _eventsFile(scope, sessionId);
+    final RandomAccessFile raf;
+    try {
+      raf = file.openSync();
+    } on FileSystemException {
+      return const HistoryPage([], false);
+    }
+    try {
+      // Read backwards until enough older events are found or the file starts;
+      // a block may open mid-line, so lines are cut only once the block before
+      // it has been read.
+      var buffer = Uint8List(0);
+      var end = raf.lengthSync();
+      var older = const <SessionLogEvent>[];
+      var atStart = false;
+      while (end > 0 && older.length <= _pageEvents) {
+        final start = (end - _pageChunk).clamp(0, end);
+        final block = _readSync(raf, start, end - start);
+        buffer = Uint8List(block.length + buffer.length)
+          ..setAll(0, block)
+          ..setAll(block.length, buffer);
+        end = start;
+        atStart = start == 0;
+        older = _olderLines(buffer, beforeSeq, fromLineStart: atStart);
+      }
+      final kept = older.length > _pageEvents ? older.sublist(older.length - _pageEvents) : older;
+      var turnStarts = 0;
+      var cut = -1;
+      for (var i = kept.length - 1; i >= 0; i--) {
+        if (kept[i] is! TurnStartedEvent) continue;
+        turnStarts++;
+        if (kept.length - i >= _pageMinEvents && turnStarts >= 2) {
+          cut = i;
+          break;
+        }
+      }
+      final page = cut < 0 ? kept : kept.sublist(cut);
+      return HistoryPage(page, !atStart || page.length < older.length);
+    } finally {
+      raf.closeSync();
+    }
+  }
+
+  /// The complete lines of [bytes] holding an event older than [beforeSeq].
+  List<SessionLogEvent> _olderLines(Uint8List bytes, int beforeSeq, {required bool fromLineStart}) {
+    final older = <SessionLogEvent>[];
+    var lineStart = fromLineStart ? 0 : bytes.indexOf(0x0A) + 1;
+    for (var i = lineStart; i < bytes.length; i++) {
+      if (bytes[i] != 0x0A) continue;
+      final event = _parseLine(bytes, lineStart, i);
+      if (event != null && event.seq < beforeSeq) older.add(event);
+      lineStart = i + 1;
+    }
+    return older;
   }
 
   /// Persists the events a session's one writer just applied. Events inside the
@@ -465,5 +538,6 @@ class ChatStore {
 }
 
 /// The process-wide store as a provider, so a test can redirect it to a temp
-/// directory the same way the snapshot cache is redirected.
-final chatStoreProvider = FutureProvider<ChatStore>((ref) => ChatStore.instance());
+/// directory the same way the snapshot cache is redirected. Null until the
+/// app has resolved the store, in which case nothing is cached.
+final chatStoreProvider = Provider<ChatStore?>((ref) => ChatStore.instance);

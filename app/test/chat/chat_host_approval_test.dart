@@ -10,10 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../packages/dsh_client/test/support/fake_dsh.dart';
+import '../remote/support/fake_relay.dart';
 import 'support/session_sync_host.dart';
 
 const _remote = HostRef.relay('controlled-B');
 final _peers = Provider<Map<HostRef, _Peer?>>((ref) => const {});
+// The chat store is scoped per relay server, so opening a relay conversation
+// reads the backend; no relay traffic is made here.
+final _relayOverride = relayBackendProvider.overrideWithValue(FakeRelayBackend());
 final _routing = activeConnectionProvider.overrideWith((ref) {
   final host = ref.watch(activeHostProvider);
   final peer = ref.watch(_peers)[host];
@@ -83,6 +87,7 @@ class _Harness {
     final a = await _Peer.start('A');
     final b = await _Peer.start('B');
     final c = ProviderContainer(overrides: [
+      _relayOverride,
       _peers.overrideWithValue({HostRef.local: a, _remote: b}),
       _routing,
     ]);
@@ -241,6 +246,7 @@ void main() {
     final replacement = await _Peer.start('A-reconnected');
     h.extras.add(replacement);
     h.container.updateOverrides([
+      _relayOverride,
       _peers.overrideWithValue({HostRef.local: replacement, _remote: h.b}),
       _routing,
     ]);
@@ -360,6 +366,7 @@ void main() {
           final replacement = await _Peer.start('A-reconnected');
           h.extras.add(replacement);
           h.container.updateOverrides([
+            _relayOverride,
             _peers.overrideWithValue({HostRef.local: replacement, _remote: h.b}),
             _routing,
           ]);

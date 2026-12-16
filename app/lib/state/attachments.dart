@@ -391,13 +391,13 @@ final sessionImageProvider = FutureProvider.autoDispose.family<Uint8List, (Strin
   ref.onDispose(() => release?.cancel());
   final host = ref.watch(activeHostProvider);
   final relayLabel = host.kind == HostKind.relay ? ref.read(relayBackendProvider).serverLabel : null;
-  final store = await ref.read(chatStoreProvider.future);
   final scope = ChatStore.scopeFor(hostKind: host.kind.name, hostId: host.id, relayServerLabel: relayLabel);
-  final cached = store.mediaFile(scope, sessionId, attachment.attachmentId);
+  final store = ref.read(chatStoreProvider);
+  final cached = store?.mediaFile(scope, sessionId, attachment.attachmentId);
   // Before the connection check: the cache is what makes an offline read work.
-  if (cached.existsSync()) return cached.readAsBytesSync();
+  if (cached != null && cached.existsSync()) return cached.readAsBytesSync();
   if (client == null) throw StateError(appL10n.commonNotConnected);
   final bytes = (await client.attachment(sessionId, attachment)).bytes;
-  await store.putMedia(scope, sessionId, attachment.attachmentId, bytes);
+  await store?.putMedia(scope, sessionId, attachment.attachmentId, bytes);
   return bytes;
 });

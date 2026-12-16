@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:dsh_app/state/chat_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../packages/dsh_client/test/support/fake_dsh.dart';
 import 'support/session_sync_host.dart';
@@ -107,12 +110,18 @@ class _Probe {
     AsyncData<HostConnection?>(p == null ? null : HostConnection(client: p.client, label: p.label, isLocal: false)),
   );
 
+  /// Each peer is its own Host (as in the app, where switching Hosts switches
+  /// the conversation's store scope too); the connection follows the Host.
+  static HostRef host(_Peer p) => HostRef.ssh(p.label);
+
   static Future<_Probe> start({bool snapshots = true}) async {
     final a = await _Peer.start('A');
     final b = await _Peer.start('B');
     a.snapshots = snapshots;
     final container = ProviderContainer(overrides: [connection(a)]);
     final p = _Probe(a, b, container);
+    container.read(activeHostProvider.notifier).select(host(a));
+    container.read(currentSessionProvider.notifier).select('S');
     container.listen(chatProvider('S'), (_, _) {});
     if (snapshots) {
       await p.waitFor(a);
@@ -127,6 +136,10 @@ class _Probe {
 
   Future<void> select(_Peer? p) async {
     final controller = chat;
+    if (p != null) {
+      container.read(activeHostProvider.notifier).select(host(p));
+      container.read(currentSessionProvider.notifier).select('S');
+    }
     container.updateOverrides([connection(p)]);
     await container.pump();
     expect(chat, same(controller), reason: 'The Notifier survives its dependency rebuild');
@@ -156,6 +169,7 @@ class _Probe {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   syncTrace('command-owner-fixture', {'version': 'flat-args-v2'});
   Future<void> scenario(Future<void> Function(_Probe) body, {bool snapshots = true}) =>
       HttpOverrides.runWithHttpOverrides(() async {
