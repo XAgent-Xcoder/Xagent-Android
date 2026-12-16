@@ -1,15 +1,16 @@
 // Idle automatic conversation sync (spec §6.2).
 //
-// While the Host is connected, the person is on screen, no turn is running
-// and nothing is waiting on an approval or a question, the app refreshes the
-// local snapshot cache for the most-recently-active sessions it does not
-// already hold — so a cold start opens any of the last dozen conversations
+// While a remote Host (relay or SSH) is connected, the person is on screen, no
+// turn is running and nothing is waiting on an approval or a question, the
+// app refreshes the local store for the most-recently-active sessions it does
+// not already hold — so a cold start opens any of the last dozen conversations
 // at 0 ms, not just the one the person happened to have open. The pass runs
 // serially, each session on its own budget, and yields the instant the person
-// opens a session or a turn starts on the host. The first frame of `watch` is
-// the host's current snapshot; its newest seq decides, against the cached one,
-// whether a pull changes anything. A cache no newer than the host is left
-// alone, so the pass cannot thrash the disk.
+// opens a session or a turn starts on the host. The watch opens with the
+// stored tail as its baseline, so its first frame already carries everything
+// since then; its cursor decides, against the stored one, whether a pull
+// changes anything. A store no newer than the host is left alone, so the pass
+// cannot thrash the disk.
 //
 // This file holds the pure gate, the pull decision and the pass. The notifier
 // that watches the live signals and invokes the pass lives in the app's state
@@ -20,7 +21,7 @@ import 'dart:async';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'chat_snapshot_cache.dart';
+import 'chat_store.dart';
 import 'connection_state.dart' show HostConnection, activeConnectionProvider;
 import 'drawer_view_state.dart' show drawerScopeProvider;
 import 'hosts_state.dart' show HostKind, activeHostProvider, relayBackendProvider;
@@ -51,12 +52,13 @@ List<String> idleSyncTargets({
   ].take(limit).toList();
 }
 
-/// Whether a background pass should pull a session's snapshot, given the
-/// newest seq already cached for it (null: no cache) and the host's newest
-/// seq. A cache that is current or ahead of the host is left alone — re-
-/// pulling would only replace a strictly newer cache with a shorter one.
-bool idleSyncPull({required int? cachedNewestSeq, required int hostNewestSeq}) =>
-    cachedNewestSeq == null || cachedNewestSeq < hostNewestSeq;
+/// Whether a background pass should append a session's resync snapshot, given
+/// the newest seq already stored for it (null: no store) and the host's newest
+/// seq. A store that is current is left alone — re-pulling would only replace
+/// it with the same events. (A host log rebuilt below the store is not a resync
+/// snapshot and replaces the store instead.)
+bool idleSyncPull({required int? storedNewestSeq, required int hostNewestSeq}) =>
+    storedNewestSeq == null || storedNewestSeq < hostNewestSeq;
 
 /// The throttle a pass must wait before the next.
 const idleSyncThrottle = Duration(minutes: 5);
@@ -66,10 +68,11 @@ const idleSyncLimit = 10;
 
 /// One session's outcome from the pass.
 enum IdleSyncOutcome {
-  /// The snapshot is no newer than the cache; nothing was written.
+  /// The snapshot is no newer than the store; nothing was written.
   upToDate,
 
-  /// The cache was written (or extended).
+  /// The store was written (appended, or replaced when the host rebuilt the
+  /// session).
   saved,
 
   /// The first frame never arrived within [IdleSyncPass.sessionBudget]; the
@@ -84,7 +87,7 @@ enum IdleSyncOutcome {
 /// §6.2 "让路规则").
 class IdleSyncPass {
   IdleSyncPass(
-    this._cache,
+    this._store,
     this._client,
     this._scope, {
     this.now = DateTime.now,
@@ -97,7 +100,7 @@ class IdleSyncPass {
   /// host is gone", and neither may hold the pass.
   static const budgetDefault = Duration(seconds: 8);
 
-  final ChatSnapshotCache _cache;
+  final ChatStore _store;
   final DshClient _client;
   final String _scope;
   final DateTime Function() now;
@@ -134,25 +137,29 @@ class IdleSyncPass {
   }
 
   Future<IdleSyncOutcome> _pullOne(String sessionId) async {
-    final cached = await _cache.load(_scope, sessionId);
+    final stored = _store.load(_scope, sessionId);
     DshEvent? frame;
     try {
-      final stream = _client.watch(sessionId);
+      // The stored tail is the baseline, so the first frame is a resync that
+      // already holds everything since it; a passive reader never activates.
+      final stream = _client.watch(
+        sessionId,
+        options: WatchOptions(baselineSeq: stored?.lastSeq, snapshotFirst: false),
+      );
       frame = await stream.firstWhere((e) => e is SessionSnapshotEvent).timeout(sessionBudget);
     } on Object {
       return IdleSyncOutcome.budgetExhausted;
     }
     final snapshot = frame as SessionSnapshotEvent;
-    if (!idleSyncPull(cachedNewestSeq: cached?.newestSeq, hostNewestSeq: snapshot.cursor)) {
+    if (!snapshot.isResync) {
+      // The host's log no longer reaches the stored tail: what was stored is void.
+      await _store.replace(_scope, sessionId, snapshot.events);
+      return IdleSyncOutcome.saved;
+    }
+    if (!idleSyncPull(storedNewestSeq: stored?.lastSeq, hostNewestSeq: snapshot.cursor)) {
       return IdleSyncOutcome.upToDate;
     }
-    await _cache.save(
-      _scope,
-      sessionId,
-      snapshot.events,
-      title: snapshot.projections.title,
-      hasMore: snapshot.hasMore,
-    );
+    await _store.append(_scope, sessionId, snapshot.events);
     return IdleSyncOutcome.saved;
   }
 }
@@ -194,10 +201,11 @@ class IdleSyncController extends Notifier<bool> {
   void _evaluate() {
     if (_passRunning) return;
     final host = ref.read(activeHostProvider);
-    // Relay is the only host kind that has a cross-device conversation body.
-    // Local / SSH / Orca sessions live on the device itself or are handled by
-    // their own cache (the chat_state warm cache already covers them).
-    if (host.kind != HostKind.relay) return;
+    // Relay and SSH hosts keep their conversation bodies on another machine;
+    // the on-device engine's log is already local.
+    if (host.kind != HostKind.relay && host.kind != HostKind.ssh) return;
+    final store = ref.read(chatStoreProvider);
+    if (store == null) return;
     final conn = ref.read(activeConnectionProvider);
     if (conn is AsyncData<HostConnection?> && conn.value != null) {
       final client = conn.value!.client;
@@ -220,29 +228,24 @@ class IdleSyncController extends Notifier<bool> {
         limit: idleSyncLimit,
       );
       if (targets.isEmpty) return;
-      final relay = ref.read(relayBackendProvider);
-      final scope = ChatSnapshotCache.scopeKey(
-        accountScope: ChatSnapshotCache.accountScope(host.kind.name, relayServerLabel: relay.serverLabel),
+      final scope = ChatStore.scopeFor(
         hostKind: host.kind.name,
         hostId: host.id,
+        relayServerLabel: host.kind == HostKind.relay ? ref.read(relayBackendProvider).serverLabel : null,
       );
       _passRunning = true;
       state = true;
+      final pass = _pass = IdleSyncPass(store, client, scope);
       unawaited(
-        ref.read(chatSnapshotCacheProvider.future).then(
-          (cache) {
-            final pass = IdleSyncPass(cache, client, scope);
-            _pass = pass;
-            return pass.run(
+        pass
+            .run(
               targets,
-              yields: (id) =>
-                  ref.read(currentSessionProvider) == id || ref.read(petSignalsProvider).runs.isNotEmpty,
-            );
-          },
-        ).whenComplete(() {
-          _passRunning = false;
-          if (ref.mounted) state = false;
-        }),
+              yields: (id) => ref.read(currentSessionProvider) == id || ref.read(petSignalsProvider).runs.isNotEmpty,
+            )
+            .whenComplete(() {
+              _passRunning = false;
+              if (ref.mounted) state = false;
+            }),
       );
     }
   }
