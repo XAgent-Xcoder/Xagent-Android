@@ -12,7 +12,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../l10n/l10n.dart';
 import 'attachment_files_ohos.dart';
+import 'chat_store.dart';
 import 'connection_state.dart';
+import 'hosts_state.dart' show HostKind, activeHostProvider, relayBackendProvider;
 
 /// Something picked in the composer and not sent yet.
 ///
@@ -375,16 +377,27 @@ AttachmentPicker createAttachmentPicker({String? operatingSystem}) =>
 final attachmentPickerProvider = Provider<AttachmentPicker>((ref) => createAttachmentPicker());
 
 /// Bytes of an image a session's log refers to (`session/attachment`), for
-/// thumbnails of sent messages. Dropped once no bubble shows it.
+/// thumbnails of sent messages. Served from the local byte cache once seen,
+/// so an offline re-entry still shows it and scrolling back costs no RPC.
+/// Dropped from memory once no bubble shows it.
 final sessionImageProvider = FutureProvider.autoDispose.family<Uint8List, (String, ImageAttachment)>((ref, key) async {
   final (sessionId, attachment) = key;
   final client = ref.watch(activeConnectionProvider.select((c) => c.value?.client));
-  if (client == null) throw StateError(appL10n.commonNotConnected);
   // Scrolling a bubble out and back shouldn't refetch; let it go a bit later.
   final link = ref.keepAlive();
   Timer? release;
   ref.onCancel(() => release = Timer(const Duration(seconds: 30), link.close));
   ref.onResume(() => release?.cancel());
   ref.onDispose(() => release?.cancel());
-  return (await client.attachment(sessionId, attachment)).bytes;
+  final host = ref.watch(activeHostProvider);
+  final relayLabel = host.kind == HostKind.relay ? ref.read(relayBackendProvider).serverLabel : null;
+  final store = await ref.read(chatStoreProvider.future);
+  final scope = ChatStore.scopeFor(hostKind: host.kind.name, hostId: host.id, relayServerLabel: relayLabel);
+  final cached = store.mediaFile(scope, sessionId, attachment.attachmentId);
+  // Before the connection check: the cache is what makes an offline read work.
+  if (cached.existsSync()) return cached.readAsBytesSync();
+  if (client == null) throw StateError(appL10n.commonNotConnected);
+  final bytes = (await client.attachment(sessionId, attachment)).bytes;
+  await store.putMedia(scope, sessionId, attachment.attachmentId, bytes);
+  return bytes;
 });
