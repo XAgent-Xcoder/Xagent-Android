@@ -17,7 +17,7 @@
   - 登录后刷新窗口隐藏「还没有主机」，避免暂无列表被误报为空。
   - 新增测试：releases-before-list、列表超时仍登录、只关本次页面、刷新窗口无空行。`relay_login_lifecycle_test.dart` 与 `remote_widgets_test.dart` 新增用例通过。
 - 步骤 4–5（Google 外部浏览器回跳）未实施：本仓无可确认的 `DSH_DEVICE_LOGIN_REDIRECT_URIS` 回跳地址，按任务要求保留轮询与手动返回，标记**外部回跳未完成**。
-- 2026-12-15 Google 外部回跳**暂未复现**：模拟器无真实 Xcodex 账号，未实际走 Google 授权，因此没有可用的回跳域名证据。当前不臆造地址，也不据此改代码。已核实现有基础设施：`AndroidManifest.xml` 已注册 `dshgo` scheme，`app/lib/links/app_links.dart` 的 `LinkHost` 有分发机制，`packages/dsh_remote/lib/src/server/server_api.dart:519` 的 `startDeviceLogin` 已支持可选 `redirectUri`。待复现或用户提供已确认的回跳地址与服务端白名单条目后再实施。
+- 2026-12-15 Google 外部回跳**暂未复现，挂起保留**：模拟器无真实 Xcodex 账号，未实际走 Google 授权，因此没有可用的回跳域名证据。当前不臆造地址，也不据此改代码。已核实现有基础设施：`AndroidManifest.xml` 已注册 `dshgo` scheme，`app/lib/links/app_links.dart` 的 `LinkHost` 有分发机制，`packages/dsh_remote/lib/src/server/server_api.dart:519` 的 `startDeviceLogin` 已支持可选 `redirectUri`。待复现或用户提供已确认的回跳地址与服务端白名单条目后再实施。
 - 「缺 Key → 去创建 API Key」与 Google 登录回跳无关：实测 Intent 为 `https://xcodex.vip/keys`，Chrome 随后跳 `xcodex.vip/login`，不是设备登录的 OAuth 回跳域名，不能作为回跳依据。
 - 基线遗留，非本次引入：`relay_login_lifecycle_test.dart`/`hosts_state_test.dart` 的 3 个 logout 用例在整文件运行时因 `ChatSnapshotCache.instance()` 调 `path_provider` 抛 `MissingPluginException`（单独运行通过）。属既有测试环境缺口，未夹带修复。
 
