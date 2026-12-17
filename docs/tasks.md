@@ -79,7 +79,7 @@
 
 ## AND-FEAT-009
 
-- P2 · Android 开发完成（Agent），待用户验收 · 2026-12-16 · 基线 `768bf14`。方案与代码入口见[远程对话本地优先存储](design/local-chat-store.md)。
+- P2 · Android 开发完成（Agent），真机验收通过 · 2026-12-16 · 基线 `768bf14`。方案与代码入口见[远程对话本地优先存储](design/local-chat-store.md)。
 - 场景与范围：仅 Android。远程主机（DSH Remote / SSH）的对话事件在 App 私有目录持久化，进会话先读本地、只补主机新增，滚动旧历史不再发 `session/page`；本机 PRoot 引擎与 iOS/鸿蒙行为不变。
 - 非目标：不替换主机 `/root/.dsh/sessions` 的权威地位（本地只读镜像）；不做会话列表本地化、跨设备同步、分享导入导出；不碰草稿。
 - 验收条件（给定/执行/应看到）：
