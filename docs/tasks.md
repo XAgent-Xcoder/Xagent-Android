@@ -102,6 +102,20 @@
 4. **缺 Key 时保留输入。** 显示所选服务商、申请和配置入口、取消。DeepSeek 可复用 `ui/onboarding/api_key_page.dart` 的 ApiKeyPage(onboarding: false)，其他渠道进入相应配置页。避免并发弹窗。取消或配置失败时保留文本、附件和会话，成功后重新检查主机、模型及草稿，由用户再次点击发送，防止自动重复投递。
 5. 补未登录取消、已登录无 Key 完成安装、已有本机切换、重启、已配置模型、换账号、远程模式绕过检查的测试。真实设备记录进入本机和首次调用各自结果。若涉及账号间已有 Key 的归属变化，先确认迁移和回退，不清除旧配置。
 
+## AND-BUG-009
+
+- P2 · 已关闭 · 2026-12-21 · 基线 `51fa8ae`。用户确认真机上可以了；下列真机截图为 Agent 取证。用户反馈：本机模式下灵动岛显示的不是 Xagent 的图标，而是原来 dsh-go 的图标，发生在手机操控时。
+- 根因（真机取证确认）：ColorOS 的灵动岛左侧画的是实时活动通知的小图标。`LiveActivity.smallIconFor` 只给 7 态任务卡用品牌 X（`xagent_mono`），手机操控等其他卡片用上游 DSH 图形（`ic_stat_dsh`）。PKR110（ColorOS 16.1）上截到两种形态：对话任务卡为白色 X 加「运行中」，手机操控卡为白色 DSH 图形加「操作中」。
+- 修复：主卡和锁屏公开版的小图标统一为品牌 X，删除按卡片类型切换的 `smallIconFor`。对话任务卡的显示不变。
+- 修复过程中引入并已纠正的回归：第一版（12211618）把图标写成 `private const val SMALL_ICON = R.drawable.xagent_mono`，发布包的资源压缩因此把 `xagent_mono` 当作未引用资源删除，`notify()` 抛 `IllegalArgumentException: Invalid notification (no valid small icon)`，被 `apply()` 的 `runCatching` 静默吞掉，结果本机模式下灵动岛完全不出现。改为函数 `smallIcon()` 直接返回 `R.drawable.xagent_mono`（与改动前任务卡的引用方式一致），用 `aapt2 dump resources` 确认发布包（12211717）里 `drawable/xagent_mono` 存在。
+- 防回归：通知小图标不要放进 `const val`；改 `LiveActivity` 的图标引用后，用 `aapt2 dump resources` 核对发布包里对应资源仍在。
+- 完成条件：本机模式下手机操控时，灵动岛左侧显示品牌 X；对话运行中仍显示品牌 X 加「运行中」；通知栏和锁屏上的同一张卡不再出现 DSH 图形。
+- 验证（2026-12-21）：`./gradlew :app:testArm64DebugUnitTest --tests 'io.github.ccch1mneyyy.dsh_app.notify.*'` 55 个用例全部通过（最终代码上运行）。测试按可用内存的三分之一到二分之一限制（Gradle 768m、Kotlin 640m、并发 2）。真机（PKR110，Android 16，12211717）：对话一轮结束时灵动岛为 X 加「已完成」（17:23 截图）；操控手机时灵动岛为 X 加「操作中」（17:24 截图），通知记录里 `oplus_small_icon` 为 `xagent_mono` 资源（`0x7f0700a5`），并带 `requestPromotedOngoing`。运行中的卡片没有单独截到：该轮很短，截到时已是「已完成」。
+- 观察到但未改动，是否处理待用户决定：
+  - 手机操控卡的标题文案是「DSH 正在操作手机」（`phone_running`），原生文案里共有 52 处把应用称作 DSH（悬浮条、无障碍说明、引擎通知等）。
+  - 本机模式下通知栏会同时出现两条手机操控通知：实时活动卡，以及引擎常驻通知（标题 Xagent，正文「DSH 正在操作手机」，带「停止手机操控」「停止引擎」）。远程模式没有引擎常驻通知。
+  - 品牌 X 作为小图标时偏小，约占图标区域高度的一半；对话任务卡一直如此。
+
 ## AND-BUG-008
 
 - P1 · 2026-12-15 · 本机排查。新桌面 DeepSeek Harness 0.3.0-rc.2 升级后，手机连接报「主机上的 DSH 或远程插件需要更新」；旧桌面 0.1.5-rc.2 不存在此问题。

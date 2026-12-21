@@ -197,12 +197,11 @@ object LiveActivity {
 
     private fun nm(ctx: Context) = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    /** 1.1.3 (docs/design 2026-12-09 收口 task): the one status-bar icon shared by the
-     *  main card and its lock-screen [publicVersion]. The brand X for a 7-state task
-     *  card (`stateIconRes` non-null); the generic DSH glyph for the pet / phone path.
-     *  Kept in one place so the two versions can never drift. */
-    private fun smallIconFor(c: LiveContent): Int =
-        if (c.stateIconRes() != null) R.drawable.xagent_mono else R.drawable.ic_stat_dsh
+    /** The one status-bar icon shared by the main card and its lock-screen [publicVersion]:
+     *  the brand X. ColorOS's island draws this icon whatever the card, so a phone-control
+     *  card must not carry the upstream DSH glyph. Spelled as a function, not a `const`:
+     *  a constant lets the release build's resource shrinker drop the drawable. */
+    private fun smallIcon(): Int = R.drawable.xagent_mono
 
     /** The offline task card's chip word for its render-wire `state`
      *  (`waitingApproval` / `waitingInput` are the camelCase Kind.parse matches).
@@ -347,7 +346,7 @@ object LiveActivity {
             picture?.let(Icon::createWithBitmap) ?: Icon.createWithResource(ctx, R.mipmap.ic_launcher)
         }
         val builder = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(smallIconFor(c))
+            .setSmallIcon(smallIcon())
             .setColor(accent)
             .setContentTitle(c.title)
             .setContentText(textContent)
@@ -401,7 +400,7 @@ object LiveActivity {
     /** The lock screen's version when it hides sensitive content: no title, no line. */
     private fun publicVersion(ctx: Context, c: LiveContent, color: Int): Notification {
         val builder = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(smallIconFor(c))
+            .setSmallIcon(smallIcon())
             .setColor(color)
             .setContentTitle(AppStrings.APP_NAME)
             .setContentText(c.publicText)
