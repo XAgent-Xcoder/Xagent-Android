@@ -33,6 +33,18 @@ bool canEditDefaultModelMode(EngineSettings settings) =>
     supportsDefaultModelMode(settings) &&
     !schemaPathDisabled(settings[defaultModelSettingsNs]!.schema, defaultModelRememberField.path);
 
+/// Makes [selection] the new-chat default, through the settings [settings]
+/// showed. False when the engine does not let this one be edited or the write
+/// failed (the reason is on the field).
+Future<bool> setDefaultModel(EngineSettingsController controller, EngineSettings settings, ModelSelection selection) async {
+  if (!canEditDefaultModel(settings)) return false;
+  final editor = controller.edit(settings);
+  final ok = await editor.write(defaultModelSettingsNs, defaultModelOps(selection), fields: defaultModelSelectionFields);
+  if (!editor.active) return false;
+  await controller.refresh();
+  return ok;
+}
+
 /// A route and effort are one selection, not independent edits. Unsetting the
 /// effort drops the previous user override; the caller verifies the resolved
 /// value afterwards, including any inherited deployment effort.

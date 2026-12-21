@@ -827,6 +827,7 @@
   "viewModelEffort": "思考深度",
   "viewModelKeyRequired": "需要 API Key",
   "viewModelProvidersHint": "支持 DeepSeek 和其他模型渠道",
+  "xcodexProvidersHint": "填写 Xcodex 的 API Key 后即可发送",
   "viewModelEnterKey": "填写 API Key",
   "viewModelAddProvider": "添加其他渠道",
   "viewModelNone": "暂无可用模型",

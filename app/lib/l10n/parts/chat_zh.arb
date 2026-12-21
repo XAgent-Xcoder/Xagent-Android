@@ -784,5 +784,6 @@
   "chatModelKeyNeededCreate": "去创建 API Key",
   "chatModelKeyNeededEnter": "填写密钥",
   "chatProviderDeepSeek": "DeepSeek",
-  "chatProviderCustom": "其他渠道"
+  "chatProviderCustom": "其他渠道",
+  "chatProviderXcodex": "Xcodex"
 }

@@ -5039,6 +5039,9 @@ class L10nEn extends L10n {
   String get chatProviderCustom => 'Other provider';
 
   @override
+  String get chatProviderXcodex => 'Xcodex';
+
+  @override
   String get commonCancel => 'Cancel';
 
   @override
@@ -7167,6 +7170,20 @@ class L10nEn extends L10n {
 
   @override
   String get engineProvidersCustom => 'Custom';
+
+  @override
+  String get xcodexKeyNotConfigured => 'Enter an API key to use it';
+
+  @override
+  String get xcodexKeyPageTitle => 'Xcodex API key';
+
+  @override
+  String get xcodexKeyPageHint =>
+      'Create an API key at xcodex.vip, then enter it here. The model list is fetched for you.';
+
+  @override
+  String get xcodexKeyDefaultFailed =>
+      'The key is saved, but new chats still do not default to an Xcodex model. Pick one under Settings › Models.';
 
   @override
   String get engineProvidersCompatibleHint => 'OpenAI- and Anthropic-compatible services';
@@ -26714,6 +26731,9 @@ class L10nEn extends L10n {
 
   @override
   String get viewModelProvidersHint => 'Supports DeepSeek and other model providers';
+
+  @override
+  String get xcodexProvidersHint => 'Enter your Xcodex API key to start sending';
 
   @override
   String get viewModelEnterKey => 'Enter API key';

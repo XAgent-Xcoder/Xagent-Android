@@ -127,11 +127,13 @@ class _NewChatDefaultsCardState extends ConsumerState<NewChatDefaultsCard> {
     final editable = writable && !_saving;
     final modeEditable = editable && isValidModelSelection(catalog, selection);
     final available = findModel(catalog, selection);
-    final description = selection == null
+    // A stored default the Host no longer lists (no usable credential) reads
+    // as no choice; the reason line below says why.
+    final description = available == null
         ? l10n.viewModelSelect
         : [
-            available?.name ?? '${selection.provider} / ${selection.model}',
-            if (selection.reasoningEffort case final effort?) effortLabel(effort),
+            available.name,
+            if (selection?.reasoningEffort case final effort?) effortLabel(effort),
           ].join(' · ');
     final reason = connection == null
         ? l10n.engineProvidersStartEngine

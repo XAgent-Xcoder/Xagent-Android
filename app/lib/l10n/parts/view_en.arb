@@ -241,6 +241,7 @@
   "viewModelEffort": "Thinking effort",
   "viewModelKeyRequired": "API key needed",
   "viewModelProvidersHint": "Supports DeepSeek and other model providers",
+  "xcodexProvidersHint": "Enter your Xcodex API key to start sending",
   "viewModelEnterKey": "Enter API key",
   "viewModelAddProvider": "Add provider",
   "viewModelNone": "No models available",

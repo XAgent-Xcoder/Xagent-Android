@@ -43,6 +43,14 @@ String protocolLabel(ProviderApi api) => switch (api) {
   ProviderApi.openaiResponses => 'Responses',
 };
 
+const xcodexModelBaseUrl = 'https://api.xcodex.vip/v1';
+const xcodexProviderName = 'Xcodex';
+
+/// 本机's Xcodex channel, found by the host its Base URL points at (the route
+/// id is `custom-xcodex` unless that was taken when the key was first saved).
+CustomProvider? xcodexProvider(ProvidersSnapshot? snapshot) =>
+    snapshot?.providers.where((p) => p.host == 'api.xcodex.vip').firstOrNull;
+
 /// A custom provider (自定义渠道) as the app shows it: one `llm-pi-ai` route
 /// of the **active** engine. The engine's settings are the source of truth;
 /// this is a read-back, rebuilt on every change.
@@ -648,6 +656,29 @@ class ProviderActions {
       // adapter change; the picker re-reads its thinking levels now.
       ..invalidate(modelCatalogProvider);
     return id;
+  }
+
+  /// Stores the Xcodex key: the service lists the models the key reaches,
+  /// and they become the channel's model list, so it follows the service.
+  Future<void> saveXcodexKey(String key) async {
+    final existing = xcodexProvider(_snapshot);
+    final found = await discover(
+      api: ProviderApi.openaiCompletions,
+      baseUrl: xcodexModelBaseUrl,
+      apiKey: key,
+      existingId: existing?.id,
+    );
+    if (found.models.isEmpty) throw ProviderFailure(appL10n.engineProviderNoDiscoveredModels);
+    await save(
+      ProviderDraft(
+        name: xcodexProviderName,
+        api: ProviderApi.openaiCompletions,
+        baseUrl: found.baseUrl,
+        apiKey: key,
+        models: [for (final m in found.models) m.toSpec()],
+      ),
+      existing: existing,
+    );
   }
 
   /// Replaces one model of [provider] (matched by id) with [model]: only the

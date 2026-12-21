@@ -143,6 +143,14 @@ ModelInfo? findModel(ModelCatalog? catalog, ModelSelection? selection) {
   return null;
 }
 
+/// The model a send uses when the conversation picked none: the catalog
+/// default, but only while the Host lists it. A default whose provider has no
+/// usable credential is not a current model — nothing is picked.
+ModelSelection? servedDefaultSelection(ModelCatalog? catalog) {
+  final selection = catalog?.defaultSelection;
+  return selection != null && findModel(catalog, selection) != null ? selection : null;
+}
+
 /// Selection validation must use the fresh route and effort list together.
 /// A retained current selection can outlive an adapter's effort edits.
 bool isValidModelSelection(ModelCatalog? catalog, ModelSelection? selection) {

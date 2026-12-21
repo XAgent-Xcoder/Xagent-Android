@@ -1,7 +1,8 @@
-// 模型渠道 (a list page): where the chat's models come from. DeepSeek (account or
-// API Key, kept by the app) first, then the ChatGPT / Claude subscriptions
-// (when the engine has the sign-in bridge), then the custom providers of the
-// active engine (llm-pi-ai routes) and 「添加渠道」.
+// 模型渠道 (a list page): where the chat's models come from. On 本机 the
+// Xcodex channel (the key entered in the app) and, on a remote host, DeepSeek
+// (account or API Key, kept by the app); then the ChatGPT / Claude
+// subscriptions (when the engine has the sign-in bridge), then the custom
+// providers of the active engine (llm-pi-ai routes) and 「添加渠道」.
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ import 'provider_form_page.dart';
 import 'provider_widgets.dart';
 import 'subscription_page.dart';
 import 'subscription_sheet.dart';
+import 'xcodex_key_page.dart';
 
 class ProvidersPage extends ConsumerWidget {
   const ProvidersPage({super.key});
@@ -57,7 +59,8 @@ class ProvidersPage extends ConsumerWidget {
           : Text(summary),
       children: [
         const NewChatDefaultsCard(),
-        const _DeepSeekCard(),
+        // Not connected counts as 本机 here, as the summary and the cards do.
+        if (conn == null || conn.isLocal) const _XcodexCard() else const _DeepSeekCard(),
         const _SubscriptionAccounts(),
         if (view.value?.supported == false)
           FeatureMessage(
@@ -90,6 +93,7 @@ class ProvidersPage extends ConsumerWidget {
           )
         else
           _CustomCard(
+            hideId: conn.isLocal ? xcodexProvider(snapshot)?.id : null,
             snapshot: snapshot,
             readOnly: view.readOnly,
             onOpen: (id) {
@@ -116,23 +120,56 @@ class ProvidersPage extends ConsumerWidget {
 String? _summary(WidgetRef ref, HostConnection? conn, ProvidersSnapshot? snapshot) {
   if (conn == null || snapshot == null) return null;
   final remote = !conn.isLocal;
-  final bool deepSeek;
+  final xcodex = remote ? null : xcodexProvider(snapshot);
+  final bool official;
   if (remote) {
-    deepSeek = catalogHasDeepSeek(ref.watch(modelCatalogProvider).value);
+    official = catalogHasDeepSeek(ref.watch(modelCatalogProvider).value);
   } else {
-    final account = ref.watch(accountProvider);
-    deepSeek = account.signedIn || ref.watch(settingsProvider.select((s) => s.hasApiKey));
+    official = xcodex != null && snapshot.keyStored(xcodex);
   }
   final subs = ref.watch(subscriptionsProvider).value;
   final statuses = subs != null && subs.available ? subs.statuses : const <SubscriptionStatus>[];
-  final total = 1 + statuses.length + snapshot.providers.length;
+  // On 本机 the Xcodex channel sits under 官方, not counted again here.
+  final custom = [...snapshot.providers];
+  if (!remote) custom.remove(xcodex);
+  final total = 1 + statuses.length + custom.length;
   final ready = [
-    deepSeek,
+    official,
     for (final s in statuses) s.signedIn,
-    for (final p in snapshot.providers) snapshot.healthOf(p) == ProviderHealth.ready,
+    for (final p in custom) snapshot.healthOf(p) == ProviderHealth.ready,
   ].where((ok) => ok).length;
   final counts = appL10n.engineProvidersSummary(total, ready);
   return remote ? '${conn.label} · $counts' : counts;
+}
+
+/// 「Xcodex」 on 本机: the app's own channel to Xcodex's model service. The
+/// key is entered on [XcodexKeyPage], which also fetches the model list.
+class _XcodexCard extends ConsumerWidget {
+  const _XcodexCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final snapshot = ref.watch(customProvidersProvider).value;
+    final provider = xcodexProvider(snapshot);
+    final configured = provider != null && snapshot?.keyStored(provider) == true;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: ListPageCard(
+        title: l10n.engineProvidersOfficial,
+        children: [
+          ListPageRow(
+            leading: const Monogram(xcodexProviderName),
+            title: xcodexProviderName,
+            subtitle: configured ? l10n.engineFieldConfigured : l10n.xcodexKeyNotConfigured,
+            trailing: ProviderDot(configured ? StatusTone.ok : StatusTone.idle),
+            chevron: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const XcodexKeyPage())),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// DeepSeek: the app's own account / API Key on 本机, the engine's catalog on
@@ -277,10 +314,13 @@ class LoginCapsule extends StatelessWidget {
 }
 
 class _CustomCard extends StatelessWidget {
-  const _CustomCard({this.snapshot, this.cached, required this.onOpen, required this.onAdd, required this.readOnly});
+  const _CustomCard({this.snapshot, this.cached, this.hideId, required this.onOpen, required this.onAdd, required this.readOnly});
 
   final ProvidersSnapshot? snapshot;
   final CachedProviders? cached;
+
+  /// The channel the official card already lists on 本机.
+  final String? hideId;
   final bool readOnly;
   final ValueChanged<String> onOpen;
   final VoidCallback onAdd;
@@ -309,7 +349,8 @@ class _CustomCard extends StatelessWidget {
           title: l10n.engineProvidersCustom,
           children: [
             for (final (i, p) in providers.indexed)
-              FadeSlideIn(
+              if (p.id != hideId)
+                FadeSlideIn(
                 key: ValueKey(p.id),
                 index: i,
                 child: _ProviderRow(provider: p, onTap: readOnly ? null : () => onOpen(p.id)),

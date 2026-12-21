@@ -6,6 +6,8 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/workspaces_state.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/composer.dart';
+import 'package:dsh_app/ui/onboarding/api_key_page.dart';
+import 'package:dsh_app/ui/providers/xcodex_key_page.dart';
 import 'package:dsh_app/ui/theme/app_icons.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +70,21 @@ void main() {
           .text,
       '你好',
     );
+  });
+
+  testWidgets('本机 with no key sends the person to the Xcodex key page, not DeepSeek', (tester) async {
+    final harness = ChatHarness(catalog: _noModels);
+    usePhoneView(tester);
+    await tester.pumpWidget(testApp(const _HostedChat(), overrides: [...harness.overrides, workspacesProvider.overrideWith(_Workspaces.new)]));
+    await pumpFrames(tester);
+
+    await _typeAndSend(tester, '你好');
+    expect(find.textContaining('Xcodex'), findsOneWidget);
+    expect(find.textContaining('DeepSeek'), findsNothing);
+    await tester.tap(find.text('填写密钥'));
+    await pumpFrames(tester);
+    expect(find.byType(XcodexKeyPage), findsOneWidget);
+    expect(find.byType(ApiKeyPage), findsNothing);
   });
 
   testWidgets('本机 with a callable model sends without asking', (tester) async {

@@ -49,6 +49,73 @@ void main() {
     });
   });
 
+  group('Xcodex channel', () {
+    late FakeProviderBackend backend;
+    late ProviderContainer container;
+
+    Future<void> start(FakeProviderBackend b) async {
+      backend = b;
+      container = ProviderContainer(
+        overrides: [
+          providerBackendProvider.overrideWithValue(b),
+          providerKeyVaultProvider.overrideWithValue(MemoryProviderKeyVault()),
+          settingsProvider.overrideWith(_LoadedSettings.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(customProvidersProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(customProvidersProvider.future);
+    }
+
+    test('the first key creates the channel with the models the service lists', () async {
+      await start(
+        FakeProviderBackend(
+          discoverResult: const [DiscoveredModel(id: 'Xcoder1.0'), DiscoveredModel(id: 'Xcoder1.0-mini')],
+        ),
+      );
+
+      await container.read(providerActionsProvider).saveXcodexKey('hv_test');
+
+      expect(backend.callNames.where((c) => c != 'read'), ['discover', 'create', 'storeKey']);
+      final create = backend.calls.firstWhere((c) => c.$1 == 'create').$2;
+      expect(create['route'], 'custom-xcodex');
+      expect(create['displayName'], 'Xcodex');
+      expect(create['baseURL'], xcodexModelBaseUrl);
+      expect(create['api'], 'openai-completions');
+      expect((create['models']! as List).map((m) => (m as Map)['id']), ['Xcoder1.0', 'Xcoder1.0-mini']);
+      expect(backend.stored['CUSTOM_XCODEX_API_KEY'], 'hv_test');
+      expect(xcodexProvider(await container.read(customProvidersProvider.future))?.id, 'custom-xcodex');
+    });
+
+    test('a new key updates the channel already on the engine, whatever its id', () async {
+      await start(
+        FakeProviderBackend(
+          profiles: const [
+            ProviderProfile(route: 'custom-xcodex-2', displayName: 'Xcodex', baseUrl: 'https://api.xcodex.vip/v1', apiKeyEnv: 'XCODEX_KEY'),
+          ],
+          credentials: const {'XCODEX_KEY': 'hv_old'},
+          discoverResult: const [DiscoveredModel(id: 'Xcoder1.0')],
+        ),
+      );
+
+      await container.read(providerActionsProvider).saveXcodexKey('hv_new');
+
+      expect(backend.callNames, isNot(contains('create')));
+      expect(backend.stored['XCODEX_KEY'], 'hv_new');
+      expect(backend.profiles.single.models.single.id, 'Xcoder1.0');
+    });
+
+    test('a key the service lists no models for is not saved', () async {
+      await start(FakeProviderBackend());
+      await expectLater(
+        container.read(providerActionsProvider).saveXcodexKey('hv_test'),
+        throwsA(isA<ProviderFailure>()),
+      );
+      expect(backend.callNames.where((c) => c != 'read'), ['discover']);
+    });
+  });
+
   group('header validation', () {
     test('accepts HTTP tokens, empty values, tabs and Latin-1 bytes', () {
       expect(

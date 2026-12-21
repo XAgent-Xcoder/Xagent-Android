@@ -37,11 +37,41 @@
 - 已定位安装完成后的 ConnectPage 跳转。账号凭据与模型 Key 分开，保留已有配置，实施前确认身份边界与回退方案。回退时恢复旧引导，不清除配置。
 - 验收覆盖新装无 Key、已登录重启、已有有效配置、取消申请后仍可浏览、补齐后在原会话成功调用且不重复发送。远程主机不触发本机 Key 引导。记录真实账号和设备结果。
 - 开发进行中（2026-12-14，`main`）· 桌面测试通过 · 模拟器实测通过（无账号/无 Key 路径）· 验收待真机 · 发布待发布 · 上线验证待验证。
+- 2026-12-20 追加：本机改用 Xcodex 渠道，DeepSeek 入口在本机隐藏（见下方「Xcodex 渠道」）。桌面测试通过，待真机验证。
 
 ### 确认的身份边界（2026-12-14）
 
 - 进入本机**不要求登录 Xcodex**，不弹 Key；只有发送到「当前模型没有可用凭据」时才提示。
 - 缺 Key 时引导到自有建 Key 页面 `https://xcodex.vip/keys`（`AppInfo.xcodexKeys`）；DeepSeek 可复用 `ApiKeyPage(onboarding:false)` 填写，订阅走订阅登录，其他渠道进渠道配置。取消后草稿保留。
+
+### Xcodex 渠道（2026-12-20，用户拍板）
+
+- 问题：本机引擎的默认模型是 DeepSeek Flash，引擎里没有 Xcodex 的模型渠道，所以本机配置 API Key 只能落到 DeepSeek；弹窗的「去创建 API Key」却去 xcodex.vip/keys，创建出来的 Key 在 DeepSeek 页面用不了。
+- 用户确认：`https://api.xcodex.vip/v1` 是线上正式的模型服务；模型清单在填写 Key 后自动拉取，不写死；DeepSeek 只隐藏前端配置入口，逻辑保留，入口只留 Xcodex。
+- 实现：
+  - `providers_state.dart`：`xcodexModelBaseUrl`、`xcodexProviderName`、`xcodexProvider(snapshot)`（按 Base URL 的主机查找本机已有的 Xcodex 渠道）、`ProviderActions.saveXcodexKey`（先 `llm/discoverModels` 拉模型，再新建或更新渠道并保存 Key；拉不到模型时不保存）。
+  - `ui/providers/xcodex_key_page.dart`：Xcodex Key 页面。保存前若当前默认模型不可用，保存后把 Xcodex 的第一个模型写成新对话默认（`model_defaults_state.setDefaultModel`）；已可用的默认模型不动。
+  - 入口：本机的「模型与服务商」页用 Xcodex 卡片替换 DeepSeek 卡片，统计随之改变；发送拦截弹窗在本机把 DeepSeek 路由引到 Xcodex；模型选择面板为空时，本机的「填写 API Key」进 Xcodex Key 页。远程主机不变。
+  - 本机的「自定义」卡片不再重复列出内置 Xcodex 渠道，顶部统计只算一次；远程主机不受影响。
+  - 未配置任何 Key 时不预置模型：没有手动选过模型时，引擎的默认模型只有在主机当前列得出（有可用凭据）时才算「当前模型」，否则右上角显示「选择模型」（`models_state.servedDefaultSelection`）。同一条规则用于输入框旁的模型标签、会话概览和「模型」页的默认模型卡片。手动选过的模型照常显示，发送时的拦截提示才能指名它。
+  - 未改：DeepSeek 的 Key 页、账号页、酒馆对 DeepSeek Key 的使用、对话内错误提示行里的「去设置」（仍可能进 DeepSeek Key 页）、订阅与自定义渠道。
+- 完成条件：本机全新安装无 Key 时发送，弹窗写 Xcodex，「填写密钥」进 Xcodex Key 页；保存 `hv_` Key 后渠道出现且模型为服务返回的清单；再发一次消息成功；「模型与服务商」页本机不出现 DeepSeek 行；连接远程主机时 DeepSeek 行照旧。
+- 验证（2026-12-20，macOS arm64，Flutter 3.50.0，`DSH_TEST_FONT_DIR` 指向本机已有的 Noto Sans CJK 目录）：`flutter analyze` 改动文件无问题，全项目仍只有基线那 1 个 error。`flutter test --concurrency=1` 跑 `test/providers/providers_logic_test.dart`、`providers_pages_test.dart`、`test/chat/model_key_gate_test.dart`、`model_credentials_test.dart` 共 71 个用例全部通过（含最后改动后的复跑）。与未修改的 HEAD 对照跑 `model_sheet_test`、`local_optional_test`、`provider_form_test`、`providers/failures`：HEAD 13 个失败、本树 12 个，本树没有新增失败（既有失败为金色图与本机字体环境不符、`initialOnboardingStep` 恒为 null 的引导用例）。`l10n_merge.py --check`、`guide_sync.py --check` 通过。
+- 模拟器实测（2026-12-20，emulator-5554，Pixel_10，arm64，Android 17，非真机；构建 12211409 / 12211419，1.1.2）：
+  - 本机「模型」页：官方下只有 Xcodex 一行，无 DeepSeek；模型面板只列 Xcodex / Xcoder1.0；统计为「3 个渠道 · 1 个可用」，Xcodex 不在「自定义」里重复出现。
+  - 填 Key 后模型清单由服务返回（Xcoder1.0），渠道地址为 `https://api.xcodex.vip/v1`；删除渠道的确认与删除流程可用（当时渠道尚未从「自定义」隐藏）。
+  - 实测发现并修复两个缺陷：① 输入 Key 后「保存」一直不可点（缺少输入框监听），已补并加回归用例；② 从对话页进入时保存后报「默认模型没有改成 Xcodex」（引擎设置尚未加载，且读到的是保存前的渠道快照），改为等待设置和新快照后再切换默认。
+  - 渠道已存在时重新保存：页面自动返回，渠道保持已配置，默认模型为 Xcoder1.0。
+  - 发现：模型清单接口不校验 Key，无效的测试 Key 也能保存成功，错误要到发送时才出现。保存时是否增加校验待用户决定。
+  - 未覆盖：修复后的「首次创建渠道并切换默认」路径没有在模拟器上重跑——测试渠道已存在，而内置渠道在本机没有删除入口；需在干净安装的真机上确认。
+- 真机实测（2026-12-20，PKR110，Android 16，构建 12211419，1.1.2，覆盖安装；本机未登录 xcodex 账号、无任何 Key）：
+  - 模型面板为空：「需要 API Key / 填写 Xcodex 的 API Key 后即可发送」，无 DeepSeek。
+  - 「模型」页：「3 个渠道 · 0 个可用」，官方下只有 Xcodex（填写 API Key 后可用），无 DeepSeek 行。
+  - 无 Key 点发送：弹「先配置模型密钥」，正文为「Xcodex」，取消后草稿保留；「填写密钥」进入 Xcodex Key 页面。
+  - Xcodex Key 页面：输入前「保存」不可用，输入后可用，清空后恢复不可用（未保存任何内容）。
+  - 右上角模型标签（构建 12211515）：未配置 Key 时显示「选择模型」，不再显示引擎预置的 Flash（用户在真机上确认）。
+  - 未做：真实 Key 的保存、拉模型、默认模型切换与发送——需要在真机上输入真实 Key，待用户操作。
+- 未验证：真机上的完整流程（拉模型、发送、默认模型切换）尚未运行；Xcoder 模型走 OpenAI 兼容协议时的思考内容与回复格式是否被引擎正确解析，需用真实 Key 确认；鸿蒙未验证。
 
 ### 进展
 

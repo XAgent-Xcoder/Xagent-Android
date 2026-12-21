@@ -8702,6 +8702,12 @@ abstract class L10n {
   /// **'其他渠道'**
   String get chatProviderCustom;
 
+  /// No description provided for @chatProviderXcodex.
+  ///
+  /// In zh, this message translates to:
+  /// **'Xcodex'**
+  String get chatProviderXcodex;
+
   /// No description provided for @commonCancel.
   ///
   /// In zh, this message translates to:
@@ -12763,6 +12769,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'自定义'**
   String get engineProvidersCustom;
+
+  /// No description provided for @xcodexKeyNotConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'填写 API Key 后可用'**
+  String get xcodexKeyNotConfigured;
+
+  /// No description provided for @xcodexKeyPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Xcodex API Key'**
+  String get xcodexKeyPageTitle;
+
+  /// No description provided for @xcodexKeyPageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 xcodex.vip 创建 API Key 后填写，模型列表会自动获取。'**
+  String get xcodexKeyPageHint;
+
+  /// No description provided for @xcodexKeyDefaultFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'密钥已保存，但新对话的默认模型没有改成 Xcodex，请到 设置 › 模型 重新选择。'**
+  String get xcodexKeyDefaultFailed;
 
   /// No description provided for @engineProvidersCompatibleHint.
   ///
@@ -46321,6 +46351,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'支持 DeepSeek 和其他模型渠道'**
   String get viewModelProvidersHint;
+
+  /// No description provided for @xcodexProvidersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'填写 Xcodex 的 API Key 后即可发送'**
+  String get xcodexProvidersHint;
 
   /// No description provided for @viewModelEnterKey.
   ///

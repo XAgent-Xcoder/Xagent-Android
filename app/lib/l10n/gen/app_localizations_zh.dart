@@ -4738,6 +4738,9 @@ class L10nZh extends L10n {
   String get chatProviderCustom => '其他渠道';
 
   @override
+  String get chatProviderXcodex => 'Xcodex';
+
+  @override
   String get commonCancel => '取消';
 
   @override
@@ -6801,6 +6804,18 @@ class L10nZh extends L10n {
 
   @override
   String get engineProvidersCustom => '自定义';
+
+  @override
+  String get xcodexKeyNotConfigured => '填写 API Key 后可用';
+
+  @override
+  String get xcodexKeyPageTitle => 'Xcodex API Key';
+
+  @override
+  String get xcodexKeyPageHint => '在 xcodex.vip 创建 API Key 后填写，模型列表会自动获取。';
+
+  @override
+  String get xcodexKeyDefaultFailed => '密钥已保存，但新对话的默认模型没有改成 Xcodex，请到 设置 › 模型 重新选择。';
 
   @override
   String get engineProvidersCompatibleHint => 'OpenAI、Anthropic 兼容的服务';
@@ -25335,6 +25350,9 @@ class L10nZh extends L10n {
 
   @override
   String get viewModelProvidersHint => '支持 DeepSeek 和其他模型渠道';
+
+  @override
+  String get xcodexProvidersHint => '填写 Xcodex 的 API Key 后即可发送';
 
   @override
   String get viewModelEnterKey => '填写 API Key';

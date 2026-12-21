@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/models_state.dart';
+import '../../state/hosts_state.dart';
 import '../../state/read_list_cache.dart';
 import '../../state/settings_state.dart';
 import '../common/app_sheet.dart';
@@ -27,6 +28,7 @@ import '../common/ui_trace.dart';
 import '../onboarding/api_key_page.dart';
 import '../providers/provider_form_page.dart';
 import '../providers/providers_page.dart';
+import '../providers/xcodex_key_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 
@@ -78,7 +80,7 @@ class ComposerModelPill extends ConsumerWidget {
     final catalog = managedSessionId == null
         ? ref.watch(currentModelCatalogProvider)
         : ref.watch(managedModelListViewProvider(managedSessionId!)).value;
-    final effective = selection ?? catalog?.defaultSelection;
+    final effective = selection ?? servedDefaultSelection(catalog);
     final effort = effective?.reasoningEffort;
     final name = modelShortName(effective, catalog);
     void open() =>
@@ -158,7 +160,7 @@ class ModelChip extends ConsumerWidget {
     final catalog = managedSessionId == null
         ? ref.watch(currentModelCatalogProvider)
         : ref.watch(managedModelListViewProvider(managedSessionId!)).value;
-    final effective = selection ?? catalog?.defaultSelection;
+    final effective = selection ?? servedDefaultSelection(catalog);
     final effort = effective?.reasoningEffort;
     final label = modelShortName(effective, catalog);
     final quick = AppMotion.of(context, AppMotion.quick);
@@ -582,6 +584,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
           // A failing provider counts: something is set up, just not working.
           configured: ref.watch(settingsProvider.select((s) => s.hasModelAccess)) || catalog.failures.isNotEmpty,
           failure: catalog.failures.isEmpty ? null : catalog.failures.first.message,
+          xcodex: ref.watch(activeHostProvider).isLocal,
         );
       } else {
         picking = true;
@@ -1042,14 +1045,17 @@ class _Loading extends StatelessWidget {
 }
 
 /// 目录是空的:DSH 0.2.1 在没有可用凭据时不列任何模型。什么都没配就引导去填
-/// DeepSeek 的 Key,或者添加别的渠道;配了还是空,多半是 Key 还没同步到引擎或者
-/// 无效,去「模型渠道」看。
+/// DeepSeek 的 Key(本机是 Xcodex 的),或者添加别的渠道;配了还是空,多半是 Key
+/// 还没同步到引擎或者无效,去「模型渠道」看。
 class _EmptyCatalog extends StatelessWidget {
-  const _EmptyCatalog({required this.configured, this.failure});
+  const _EmptyCatalog({required this.configured, this.failure, this.xcodex = false});
 
   /// A DeepSeek key or a custom provider exists.
   final bool configured;
   final String? failure;
+
+  /// 本机: the key to enter is Xcodex's.
+  final bool xcodex;
 
   @override
   Widget build(BuildContext context) {
@@ -1061,12 +1067,12 @@ class _EmptyCatalog extends StatelessWidget {
         padding: _emptyPadding,
         icon: AppIcons.apiKey,
         title: l10n.viewModelKeyRequired,
-        message: l10n.viewModelProvidersHint,
+        message: xcodex ? l10n.xcodexProvidersHint : l10n.viewModelProvidersHint,
         action: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             FilledButton(
-              onPressed: () => push(const ApiKeyPage(onboarding: false)),
+              onPressed: () => push(xcodex ? const XcodexKeyPage() : const ApiKeyPage(onboarding: false)),
               child: Text(l10n.viewModelEnterKey),
             ),
             const SizedBox(height: 4),

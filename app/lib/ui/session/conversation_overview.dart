@@ -62,7 +62,7 @@ class ConversationOverview extends ConsumerWidget {
     );
     final model = ref.watch(chatProvider(sessionId).select((s) => s.model));
     final catalog = ref.watch(currentModelCatalogProvider);
-    final effective = model ?? catalog?.defaultSelection;
+    final effective = model ?? servedDefaultSelection(catalog);
     final effort = effective?.reasoningEffort;
     final host = ref.watch(activeConnectionProvider.select((c) => c.value?.label));
     final workspace = folderLabel(summary?.cwd);

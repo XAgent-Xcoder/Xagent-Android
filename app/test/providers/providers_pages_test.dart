@@ -11,6 +11,7 @@ import 'package:dsh_app/ui/providers/provider_detail_page.dart';
 import 'package:dsh_app/ui/providers/provider_form_page.dart';
 import 'package:dsh_app/ui/providers/provider_widgets.dart' show Monogram;
 import 'package:dsh_app/ui/providers/providers_page.dart';
+import 'package:dsh_app/ui/providers/xcodex_key_page.dart';
 import 'package:dsh_app/ui/settings/settings_screen.dart';
 import 'package:dsh_app/ui/theme/theme.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -45,22 +46,29 @@ void main() {
   });
 
   group('list', () {
-    testWidgets('defaults first, then DeepSeek and each provider with its state, then 添加渠道', (tester) async {
+    testWidgets('defaults first, then Xcodex and each provider with its state, then 添加渠道', (tester) async {
       await _pump(tester, const ProvidersPage(), providerOverrides(sampleBackend(), account: signedInAccount));
-      expect(find.text('4 个渠道 · 2 个可用'), findsOneWidget);
+      // The DeepSeek account is signed in, but 本机 no longer lists that entry.
+      expect(find.text('4 个渠道 · 1 个可用'), findsOneWidget);
       expect(find.textContaining('新渠道的模型'), findsNothing);
-      expect(find.text('账号 · 雾蓝'), findsOneWidget);
+      expect(find.text('账号 · 雾蓝'), findsNothing);
+      expect(find.text('填写 API Key 后可用'), findsOneWidget);
       expect(find.text('OpenAI 兼容 · 3 个模型'), findsOneWidget);
       expect(find.text('缺少 API Key'), findsOneWidget);
       expect(find.text('配置有误'), findsOneWidget);
       final dots = tester.widgetList<AnimatedStatusDot>(find.byType(AnimatedStatusDot)).map((d) => d.tone).toList();
-      expect(dots, [StatusTone.ok, StatusTone.ok, StatusTone.warn, StatusTone.error]);
+      expect(dots, [StatusTone.idle, StatusTone.ok, StatusTone.warn, StatusTone.error]);
       final titles = [
         for (final row in tester.widgetList<ListPageRow>(find.byType(ListPageRow)))
           row.title ?? row.spot?.title(appL10n),
       ];
-      expect(titles, [appL10n.viewModelSelect, 'DeepSeek', 'My Gateway', 'Claude 中转', '家里的 vLLM', '添加渠道']);
+      expect(titles, [appL10n.viewModelSelect, 'Xcodex', 'My Gateway', 'Claude 中转', '家里的 vLLM', '添加渠道']);
 
+      await tester.tap(find.text('Xcodex'));
+      await settle(tester);
+      expect(find.byType(XcodexKeyPage), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await settle(tester);
       await tester.tap(find.text('Claude 中转'));
       await settle(tester);
       expect(find.byType(ProviderDetailPage), findsOneWidget);
@@ -70,6 +78,32 @@ void main() {
       await tester.tap(find.text('添加渠道'));
       await settle(tester);
       expect(find.byType(ProviderFormPage), findsOneWidget);
+    });
+
+    testWidgets('本机 with the Xcodex key saved: the channel is the ready official one', (tester) async {
+      await _pump(
+        tester,
+        const ProvidersPage(),
+        providerOverrides(
+          FakeProviderBackend(
+            profiles: const [
+              ProviderProfile(
+                route: 'custom-xcodex',
+                displayName: 'Xcodex',
+                baseUrl: xcodexModelBaseUrl,
+                apiKeyEnv: 'CUSTOM_XCODEX_API_KEY',
+                models: [ProviderModelSpec(id: 'Xcoder1.0')],
+              ),
+            ],
+            credentials: const {'CUSTOM_XCODEX_API_KEY': 'hv_x'},
+          ),
+        ),
+      );
+      // Counted once, under 官方; 自定义 does not repeat the channel.
+      expect(find.text('1 个渠道 · 1 个可用'), findsOneWidget);
+      expect(find.widgetWithText(ListPageRow, 'Xcodex'), findsOneWidget);
+      expect(find.text('已配置'), findsOneWidget);
+      expect(find.text('DeepSeek'), findsNothing);
     });
 
     testWidgets('a remote host: its own providers, DeepSeek from its catalog', (tester) async {
@@ -96,7 +130,7 @@ void main() {
     testWidgets('not connected, unsupported, read-only', (tester) async {
       await _pump(tester, const ProvidersPage(), providerOverrides(null));
       expect(find.text('没有连上引擎'), findsOneWidget);
-      expect(find.text('DeepSeek'), findsWidgets, reason: 'the app-side DeepSeek row still shows');
+      expect(find.text('Xcodex'), findsWidgets, reason: 'the app-side Xcodex row still shows');
 
       await _pump(tester, const ProvidersPage(), providerOverrides(FakeProviderBackend(supported: false)));
       expect(find.text('这台主机不支持自定义渠道'), findsOneWidget);
@@ -110,7 +144,7 @@ void main() {
       await _pump(tester, const ProvidersPage(), providerOverrides(sampleBackend()));
       final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
       final cards = [
-        for (final title in ['DeepSeek', 'My Gateway'])
+        for (final title in ['Xcodex', 'My Gateway'])
           tester.getRect(find.ancestor(of: find.text(title), matching: find.byType(GlassSurface)).first),
       ];
       for (final card in cards) {
@@ -147,8 +181,27 @@ void main() {
       expect(add.center.dx, moreOrLessEquals(tiles.first.center.dx, epsilon: 0.6));
       expect(
         [for (final e in find.byType(Monogram).evaluate()) Monogram.letterOf((e.widget as Monogram).name)],
-        ['D', 'M', 'C', '家'],
+        ['X', 'M', 'C', '家'],
       );
+    });
+  });
+
+  group('xcodex key', () {
+    testWidgets('save follows the field; a failed model lookup says why and saves nothing', (tester) async {
+      final backend = sampleBackend()
+        ..discoverError = DshRemoteException('gateway/internal', 'could not reach https://api.xcodex.vip/v1/models');
+      await _pump(tester, const XcodexKeyPage(), providerOverrides(backend));
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存')).onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), 'hv_test');
+      await settle(tester);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存')).onPressed, isNotNull);
+
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(find.text('连不上这个地址，检查 Base URL 和网络'), findsOneWidget);
+      expect(backend.callNames.where((c) => c != 'read'), ['discover']);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存')).onPressed, isNotNull);
     });
   });
 

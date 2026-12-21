@@ -333,5 +333,6 @@
   "chatModelKeyNeededCreate": "Create an API key",
   "chatModelKeyNeededEnter": "Enter key",
   "chatProviderDeepSeek": "DeepSeek",
-  "chatProviderCustom": "Other provider"
+  "chatProviderCustom": "Other provider",
+  "chatProviderXcodex": "Xcodex"
 }

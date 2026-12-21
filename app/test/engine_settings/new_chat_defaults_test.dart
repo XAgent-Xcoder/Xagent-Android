@@ -291,7 +291,9 @@ void main() {
     await _pumpRemoteProviders(tester, host);
     final originalPage = tester.element(find.byType(ProvidersPage));
 
-    await tester.tap(find.text('deepseek-official / deepseek-flash'));
+    // A default the Host cannot serve is shown as no choice, not by its route.
+    expect(find.text('deepseek-official / deepseek-flash'), findsNothing);
+    await tester.tap(find.text(appL10n.viewModelSelect));
     await settle(tester);
     expect(find.text(appL10n.viewModelManageProviders), findsOneWidget);
     await tester.tap(find.text(appL10n.viewModelManageProviders));

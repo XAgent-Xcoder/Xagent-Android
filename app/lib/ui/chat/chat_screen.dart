@@ -23,6 +23,7 @@ import '../../speech/read_aloud.dart';
 import '../../speech/voice_cloud.dart';
 import '../../state/android_features.dart';
 import '../../state/account_state.dart';
+import '../../state/providers_state.dart' show xcodexProviderName;
 import '../speech/voice_call_page.dart';
 import '../../state/streaming_asr_state.dart';
 import '../../state/streaming_pcm_state.dart';
@@ -75,6 +76,7 @@ import '../common/status_dot.dart';
 import '../features/all_features_page.dart';
 import '../features/session_export_page.dart';
 import '../onboarding/api_key_page.dart';
+import '../providers/xcodex_key_page.dart';
 import '../onboarding/local_install.dart';
 import '../pets/pet_perch.dart';
 import '../pets/pet_stage.dart';
@@ -773,8 +775,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   /// session stay, and the person taps send again after configuring.
   Future<void> _explainMissingKey(String provider) async {
     final l10n = context.l10n;
+    // 本机 offers the Xcodex channel only: a DeepSeek route with no key leads there.
+    if (provider == 'deepseek-official' || provider == 'deepseek-account') provider = xcodexProviderName;
     final isSubscription = Subscription.fromWire(provider) != null;
     final label = switch (provider) {
+      xcodexProviderName => l10n.chatProviderXcodex,
       'deepseek-official' || 'deepseek-account' => l10n.chatProviderDeepSeek,
       _ when isSubscription => subscriptionLabel(Subscription.fromWire(provider)!),
       _ => l10n.chatProviderCustom,
@@ -810,9 +815,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
           await showSubscriptionLogin(context, Subscription.fromWire(provider)!);
         } else {
           await Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => provider == 'deepseek-official' || provider == 'deepseek-account'
-                ? const ApiKeyPage(onboarding: false)
-                : const ProvidersPage()),
+            MaterialPageRoute<void>(
+              builder: (_) => switch (provider) {
+                xcodexProviderName => const XcodexKeyPage(),
+                'deepseek-official' || 'deepseek-account' => const ApiKeyPage(onboarding: false),
+                _ => const ProvidersPage(),
+              },
+            ),
           );
         }
       case _KeyChoice.cancel:
@@ -1714,7 +1723,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       current:
           selection ??
           (managed == null
-              ? ref.read(currentModelCatalogProvider)?.defaultSelection
+              ? servedDefaultSelection(ref.read(currentModelCatalogProvider))
               : ref.read(managedModelListViewProvider(sessionId!)).value?.defaultSelection),
       onSelected: _modelTarget(),
     );
