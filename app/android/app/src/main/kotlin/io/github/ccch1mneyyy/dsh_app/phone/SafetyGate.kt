@@ -235,7 +235,7 @@ class SafetyGate(
     fun checkOpen(pkg: String, appLabel: String?): Verdict.Refuse? {
         val p = policies()
         // l10n:keep agent safety result
-        if (pkg == ownPackage && !p.unlocks.ownApp) return Verdict.Refuse("DSH 自己不需要用 open 打开。", "own-app")
+        if (pkg == ownPackage && !p.unlocks.ownApp) return Verdict.Refuse("Xagent 自己不需要用 open 打开。", "own-app")
         if (pkg in p.denyPackages) return Verdict.Refuse(denied(labelOf(pkg, appLabel)), "deny-list")
         return null
     }
@@ -292,7 +292,7 @@ class SafetyGate(
         val action = describe(kind, target, actionApp, if (secret) SafetyRules.MASK else typed, submit, point, coordinate) +
             if (kind == WriteKind.TAP_XY && screen == PhoneScreen.BACKGROUND)
                 uiText.get("phone_confirm_background_coordinate", "。这是最近后台截图的位置，请核对目标。此确认卡不含原截图。") else "" // l10n:keep test default
-        val sentence = if (reason == "first-in-app") uiText.get("phone_confirm_first_app", "允许 DSH 在本任务中操作「%1\$s」？第一步：%2\$s", actionApp, action) else action // l10n:keep test default
+        val sentence = if (reason == "first-in-app") uiText.get("phone_confirm_first_app", "允许 Xagent 在本任务中操作「%1\$s」？第一步：%2\$s", actionApp, action) else action // l10n:keep test default
         return Verdict.Confirm(
             ConfirmRequest(sentence = sentence, appLabel = appLabel ?: pkg, packageName = pkg, firstInApp = firstInApp),
             pkg,
@@ -444,7 +444,7 @@ class SafetyGate(
 
     companion object {
         // l10n:keep agent safety result
-        const val OWN_APP = "这是 DSH 自己的界面，不读取也不操作。"
+        const val OWN_APP = "这是 Xagent 自己的界面，不读取也不操作。"
         fun denied(app: String) =
             // l10n:keep agent safety result
             "「$app」默认不碰（银行、券商、支付类）。要用就 handoff 给用户，或让用户在 设置 → 手机操控 → 应用名单 里解除。"

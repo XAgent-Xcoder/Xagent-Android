@@ -133,9 +133,9 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
     override fun availability(): Availability = (when {
         !published() ->
             // l10n:keep agent screen result
-            Availability(false, "DSH 的无障碍服务没有连接。请用户到 系统设置 → 无障碍 里重新打开「DSH 手机操控」。", AppStrings.get(service, R.string.phone_availability_disconnected))
+            Availability(false, "Xagent 的无障碍服务没有连接。请用户到 系统设置 → 无障碍 里重新打开「Xagent 手机操控」。", AppStrings.get(service, R.string.phone_availability_disconnected))
         // l10n:keep agent screen result
-        !power.isInteractive -> Availability(false, "屏幕已关闭。DSH 只在亮屏、解锁时操作手机，请用户点亮并解锁。", AppStrings.get(service, R.string.phone_availability_screen_off))
+        !power.isInteractive -> Availability(false, "屏幕已关闭。Xagent 只在亮屏、解锁时操作手机，请用户点亮并解锁。", AppStrings.get(service, R.string.phone_availability_screen_off))
         // l10n:keep agent screen result
         keyguard.isKeyguardLocked -> Availability(false, "手机已锁屏。请用户解锁后再继续。", AppStrings.get(service, R.string.phone_availability_locked))
         else -> Availability(true)
@@ -199,7 +199,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
                 val left = OBSERVE_MS - (SystemClock.uptimeMillis() - start)
                 when {
                     // l10n:keep agent screen result
-                    snap.ownApp && !lifted.ownApp -> text.append("\n提示：DSH 自己的界面不截图。")
+                    snap.ownApp && !lifted.ownApp -> text.append("\n提示：Xagent 自己的界面不截图。")
                     // l10n:keep agent screen result
                     ScreenFormat.index(cap.windows).any { it.fullText.contains("«银行卡") || it.fullText.contains("«身份证") } ->
                         // l10n:keep agent screen result
@@ -731,7 +731,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         synchronized(lock) {
             availability().let { if (!it.ok) return ActionResult(false, it.reason!!) }
             // l10n:keep agent screen result
-            if (packageName == ownPackage && !lifted.ownApp) return ActionResult(false, "DSH 自己不需要打开。")
+            if (packageName == ownPackage && !lifted.ownApp) return ActionResult(false, "Xagent 自己不需要打开。")
             val name = label(packageName) ?: packageName
             val intent = service.packageManager.getLaunchIntentForPackage(packageName)
                 // l10n:keep agent screen result
@@ -788,7 +788,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
                 return CollectResult(emptyList(), 0, "屏幕编号 $screenId 已过期，请先看新屏幕再 collect", observeQuiet(), rejection = CollectRejection.INVALID_TARGET)
             }
             // l10n:keep agent screen result
-            if (snap.ownApp && !lifted.ownApp) return CollectResult(emptyList(), 0, "这是 DSH 自己的界面，不读取", null, rejection = CollectRejection.READ_REFUSED)
+            if (snap.ownApp && !lifted.ownApp) return CollectResult(emptyList(), 0, "这是 Xagent 自己的界面，不读取", null, rejection = CollectRejection.READ_REFUSED)
             var el = snap.screen.element(listElementId)
                 // l10n:keep agent screen result
                 ?: return CollectResult(emptyList(), 0, "屏幕 $screenId 里没有编号 $listElementId", null, rejection = CollectRejection.INVALID_TARGET)
@@ -927,11 +927,11 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         val lifted = lifted
         return when {
             // l10n:keep agent screen result
-            (r.el.packageName == ownPackage || r.snap.ownApp) && !lifted.ownApp -> ActionResult(false, "这是 DSH 自己的界面，不操作。")
+            (r.el.packageName == ownPackage || r.snap.ownApp) && !lifted.ownApp -> ActionResult(false, "这是 Xagent 自己的界面，不操作。")
             // l10n:keep agent screen result
-            r.snap.protectedPage && !lifted.systemPages -> ActionResult(false, "这是系统权限 / 安全相关页面，DSH 不在这里点击或输入。需要的话请用 handoff 交给用户。")
+            r.snap.protectedPage && !lifted.systemPages -> ActionResult(false, "这是系统权限 / 安全相关页面，Xagent 不在这里点击或输入。需要的话请用 handoff 交给用户。")
             // l10n:keep agent screen result
-            (r.el.password || r.el.secret) && !lifted.secretFields -> ActionResult(false, "这是密码 / 验证码一类的输入框，DSH 不替用户点或填。请用 handoff 让用户自己来。")
+            (r.el.password || r.el.secret) && !lifted.secretFields -> ActionResult(false, "这是密码 / 验证码一类的输入框，Xagent 不替用户点或填。请用 handoff 让用户自己来。")
             else -> null
         }
     }
@@ -980,7 +980,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
                 return ActionResult(false, "[${a.elementId}]「${short(r.el.label)}」不是输入框：先点它，等输入框出现再输入。")
             }
             // l10n:keep agent screen result
-            if (r.node.isPassword && !lifted.secretFields) return ActionResult(false, "这是密码框，DSH 不代填。请用 handoff 让用户自己输入。")
+            if (r.node.isPassword && !lifted.secretFields) return ActionResult(false, "这是密码框，Xagent 不代填。请用 handoff 让用户自己输入。")
             // l10n:keep agent screen result
             if (a.text.length > 2_000) return ActionResult(false, "一次最多输入 2000 字。")
             refuseHalted(allowed)?.let { return it }
@@ -1046,7 +1046,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
             val cap = capture()
             try {
                 // l10n:keep agent screen result
-                if (cap.ownAppInFront && !lifted.ownApp) return ActionResult(false, "这是 DSH 自己的界面，不操作。")
+                if (cap.ownAppInFront && !lifted.ownApp) return ActionResult(false, "这是 Xagent 自己的界面，不操作。")
                 // l10n:keep agent screen result
                 if (unavailable(cap)) return ActionResult(false, "这一屏读不到内容（可能受敏感视图策略限制），不盲滑。请 handoff。", toSnapshot(publish(cap, false)))
                 // l10n:keep agent screen result
@@ -1076,7 +1076,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         val r = res as? Resolved ?: return res as ActionResult
         try {
             // l10n:keep agent screen result
-            if ((r.el.packageName == ownPackage || r.snap.ownApp) && !lifted.ownApp) return ActionResult(false, "这是 DSH 自己的界面，不操作。")
+            if ((r.el.packageName == ownPackage || r.snap.ownApp) && !lifted.ownApp) return ActionResult(false, "这是 Xagent 自己的界面，不操作。")
             // Without a matching node action, scroll uses a screen gesture within these bounds.
             val sources = r.cap.windows.mapNotNull { it.packageName }.toSet()
             refuseHalted { allowed() && actionSourcesAllowed(sources) }?.let { return it }
@@ -1127,9 +1127,9 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
             // l10n:keep agent screen result
             ?: return ActionResult(false, "坐标 (${a.x}, ${a.y}) 不在这张截图里（${geometry.width}×${geometry.height}）。")
         // l10n:keep agent screen result
-        if (snap.ownApp && !lifted.ownApp) return ActionResult(false, "这是 DSH 自己的界面，不操作。")
+        if (snap.ownApp && !lifted.ownApp) return ActionResult(false, "这是 Xagent 自己的界面，不操作。")
         // l10n:keep agent screen result
-        if (snap.protectedPage && !lifted.systemPages) return ActionResult(false, "这是系统权限 / 安全相关页面，DSH 不在这里点击。需要的话请用 handoff 交给用户。")
+        if (snap.protectedPage && !lifted.systemPages) return ActionResult(false, "这是系统权限 / 安全相关页面，Xagent 不在这里点击。需要的话请用 handoff 交给用户。")
         // l10n:keep agent screen result
         if (snap.hidden || snap.unreadable) return ActionResult(false, "这一屏读不到内容（可能受敏感视图策略限制），不盲点。请 handoff。", observeQuiet())
         val end = if (a.gesture == PhoneAction.CoordinateGesture.SWIPE) {
@@ -1450,9 +1450,9 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         fun note(key: String, text: String) { if (key !in seen) notes += key to text }
         val lifted = lifted
         // l10n:keep agent screen result
-        if (cap.ownAppInFront && !lifted.ownApp) note("ownApp", "提示：这是 DSH 自己的界面，DSH 不操作它。")
+        if (cap.ownAppInFront && !lifted.ownApp) note("ownApp", "提示：这是 Xagent 自己的界面，Xagent 不操作它。")
         // l10n:keep agent screen result
-        if (protectedPage && !lifted.systemPages) note("protected", "提示：这是系统权限 / 安全相关页面，DSH 只看不操作；需要的话用 handoff 交给用户。")
+        if (protectedPage && !lifted.systemPages) note("protected", "提示：这是系统权限 / 安全相关页面，Xagent 只看不操作；需要的话用 handoff 交给用户。")
         // l10n:keep agent screen result
         if (cap.truncated) note("truncated", "提示：页面元素太多，只读了一部分。")
         // l10n:keep agent screen result
@@ -1483,7 +1483,7 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         // say once, on the screens that have one, that the person allowed filling them.
         if (lifted.secretFields && "secretFields" !in seen && formatted.elements.any { it.password || it.secret }) {
             // l10n:keep agent screen result
-            notes += "secretFields" to "提示：用户已允许 DSH 填写密码和验证码，标着「不可代填」的输入框也可以输入。"
+            notes += "secretFields" to "提示：用户已允许 Xagent 填写密码和验证码，标着「不可代填」的输入框也可以输入。"
             noteKeys = noteKeys + "secretFields"
             formatted = format(notes)
         }
