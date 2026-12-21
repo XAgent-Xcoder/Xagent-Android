@@ -6,5 +6,4 @@
 
 | 编号 | 主题 | 下一步 | 详情链接 |
 | --- | --- | --- | --- |
-| AND-FEAT-007 | P1 本机模式按需配置 Key（本机默认渠道改为 Xcodex） | 开发完成，真机验收通过；待发布（需授权） | [详情](docs/tasks.md#and-feat-007) |
-| AND-FEAT-009 | P2 远程对话本地持久化（本地优先读取、只补增量） | 开发完成，真机验收通过；待发布（需授权） | [详情](docs/tasks.md#and-feat-009) |
+| AND-REL-002 | Android 发布（AND-FEAT-007、AND-FEAT-009、AND-BUG-009） | 待用户授权：版本号、打包、打 Tag、发布 | [详情](docs/tasks.md#and-rel-002) |
