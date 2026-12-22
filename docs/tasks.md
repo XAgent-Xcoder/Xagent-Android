@@ -108,9 +108,10 @@
 - 范围（`v1.1.2` 之后的提交）：
   - [AND-FEAT-007](#and-feat-007) 本机模式按需配置 Key：`853a914`、`51fa8ae`。
   - [AND-FEAT-009](#and-feat-009) 远程对话本地持久化：`6b733bd`、`c900bb0`、`8b04751`、`cbc6368`、`56819e1`、`fe520eb`、`41ad1ad`、`e57b34b`、`69455b4`。
+  - [AND-FEAT-010](#and-feat-010) 远程会话续连与空闲同步收窄首包窗口：`cebaffe`。
   - [AND-BUG-009](#and-bug-009) 灵动岛小图标：`4d1e306`。
   - 原生文案 DSH 改为 Xagent：`cd40042`。
-- 验收：AND-FEAT-007、AND-FEAT-009 由用户真机验收通过；AND-BUG-009 由用户确认真机可用。
+- 验收：AND-FEAT-007、AND-FEAT-009、AND-FEAT-010 由用户真机验收通过；AND-BUG-009 由用户确认真机可用。
 - 未验证项：原生文案改名后的通知和悬浮条没有在真机上看过；发布检查第 2 至 5 步（签名指纹、全新安装与覆盖升级、更新检查与镜像、发布后重新下载核验）都还没有做。
 - 授权范围：版本号、打包、打 Tag、上传和发布均未授权。
 
@@ -187,3 +188,23 @@
   4. 让库占用超过 1 GiB（或多台主机各自打开会话），打开最久未用的会话。预期：该会话重新从主机拉窗口，其余会话仍能离线读。
   5. 退出账号后重新登录。预期：上一账号的 `chat_store/<账号>/` 目录已删除，该账号会话的图片不再能离线打开。
 - 需要用户配合的部分：以上 5 条全部需要真机；桌面测试结果不能替代。失败时按验收条件编号重开缺陷并关联本条。
+
+## AND-FEAT-010
+
+- P2 · 已关闭 · 2026-12-22 用户真机验收通过 · 2026-12-22 立项，基线 `69455b4`。关联 [AND-FEAT-009](#and-feat-009) 与 [远程对话本地优先存储](design/local-chat-store.md)。参考设计：`Xagent-iOS` 提交 `cbc7a59`（最小尾窗续连）与 `192a22d`（空闲同步收窄窗口），iOS 侧无额外工作，不建跨仓任务。
+- 场景与范围：仅 Android。此前远程会话（Relay / SSH / Orca）进会话与空闲补拉均沿用默认窗口 `TurnWindow(50, 2)` / `maxMessages: 500`，导致已有本地缓存时仍重复下载尾部大包，弱网下加载耗时偏长、峰值流量大甚至触发连接失败。本次按主机类型与本地基线收窄首包窗口，不改协议与主机，本机 PRoot 引擎保持 `TurnWindow(50, 2)` / `500`。
+- 方案与代码入口：
+  - `app/lib/state/chat_state.dart`（`_listen`）：非本机主机（`HostKind != HostKind.local`）已有本地基线（`baselineSeq != null`）时，以 `TurnWindow(1, 1)` / `maxMessages: 20` 打开 `session/follow`，超出 20 条的缺口由 `_SessionWatch` 既有 gap ledger 自动通过 `session/page` 补齐；首次打开无缓存的远程会话收窄为 `TurnWindow(15, 2)` / `maxMessages: 200`（`loadOlder` 仍按 500 条分页）。本机保持 `TurnWindow(50, 2)` / `500`。
+  - `app/lib/state/idle_sync.dart`（`IdleSyncPass._pullOne`）：已有本地库时用 `TurnWindow(1, 1)` / `20`，无本地库时用 `TurnWindow(15, 2)` / `200`，保持 `snapshotFirst: false` 与 `baselineSeq` 语义不变。
+- 兼容与恢复：纯客户端请求参数调整，不改 `packages/dsh_client` 公共接口与主机协议；缺口回填依赖既有 `_pendingGaps` 与 `ChatStore` 连续性校验，不会漏消息或落入残缺空洞。回退只需恢复 `chat_state.dart` 与 `idle_sync.dart` 的默认 `WatchOptions` 窗口。
+- 验收条件（给定/执行/应看到）：
+  - 给定已缓存的远程长会话，切后台/杀进程后重进，首包走最小尾窗、加载收敛更快且不丢消息；
+  - 给定离开期间新增超过 20 条事件的远程会话，重进后缺口自动补齐、消息连续；
+  - 给定未缓存的远程长会话，首次打开首包受 200 条约束，向上滚动仍可正常分页；本机模式窗口行为不变。
+- 开发完成（2026-12-22，`main`，`cebaffe`）· 桌面单测通过 · 真机验收通过（PKR110，release `1.1.2+12221856`）· 发布待发布（`AND-REL-002`）· 上线验证待验证。
+- 证据：
+  - 实现提交：`cebaffe`（`收窄远程会话续连与空闲同步的首包窗口`）。
+  - 静态检查：`cd app && flutter analyze --no-fatal-infos lib/state/chat_state.dart lib/state/idle_sync.dart test/chat/store_seed_test.dart test/state/idle_sync_pass_test.dart` 零新增错误/警告（仅 `chat_state.dart:1019` 存在既有 info）。
+  - 自动化测试（macOS arm64，Flutter 3.50.0，单进程 `--concurrency=1`）：`DSH_TEST_FONT_DIR=/Users/joseph/projects/Xagent-iOS/.dsh-test-fonts flutter test --concurrency=1 test/chat/store_seed_test.dart test/chat/window_fold_test.dart test/state/idle_sync_pass_test.dart test/state/idle_sync_controller_test.dart`，23/23 全部通过（覆盖远程有基线 20 条、远程无缓存 200 条、本机保持 500 条、空闲同步有/无基线窗口）。
+  - 真机验收（2026-12-22，PKR110，`1e9913e6`，`com.xcoder.xagent` `1.1.2` / `versionCode=12221856`，覆盖安装）：用户实测反馈「加载速度确实是快了一些」，确认通过（未附逐项弱网抓包与超过 20 条缺口补齐的单独日志，作为后续回归参考）。
+- 交接：已纳入 [AND-REL-002](#and-rel-002) 待发布范围；推送、打包发布与打 Tag 待用户单独授权。

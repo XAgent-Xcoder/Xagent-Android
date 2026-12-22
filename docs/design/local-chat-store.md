@@ -72,7 +72,7 @@
 > Builder 审查指出：若没有显式的 seed + 基线步骤，`_SessionWatch` 的 `_lastSeq` 每个实例重置 -1，首个快照判为非 resync，`ChatTranscript.apply` 走 `_log.clear()`（`transcript.dart:314`），暖屏正文被抹掉、`baselineSeq` 无人读。所以本节是**新机制**，不是「走现成 resync」。
 
 1. **暖屏 + seed**：从库读全部已存事件（见 4.1 的尾部读取），按 seq 灌入 transcript 的 `_log`，等价于一个无缺口的「本地快照」。今天的 `_warmFromCache`（`chat_state.dart:684`）只取尾部 ≤1500 条，改为取库的**完整范围**（受 1 GiB 预算约束，通常就是全部）。seed 后 transcript 的 `oldestSeq` / `newestSeq` 就是库的范围。
-2. **基线规则（唯一）**：`WatchOptions(baselineSeq: transcript.newestSeq)`，在 watch 打开的瞬间从 transcript 读。**不是**「库尾 seq」这个独立量——seed 之后两者相等，但重连场景 transcript 已增长，用 transcript 值才对。fresh 启动 transcript 空 → seed 后 `newestSeq` = 库尾；mux 重连新建 `_SessionWatch` → `newestSeq` = 已增长值。一条规则覆盖两种。
+2. **基线与首包窗口规则**：`WatchOptions(baselineSeq: transcript.newestSeq)` 在 watch 打开瞬间从 transcript 读。**不是**「库尾 seq」这个独立量——seed 之后两者相等，但重连场景 transcript 已增长，用 transcript 值才对。fresh 启动 transcript 空 → seed 后 `newestSeq` = 库尾；mux 重连新建 `_SessionWatch` → `newestSeq` = 已增长值。一条规则覆盖两种。2026-12-22（[AND-FEAT-010](../tasks.md#and-feat-010)）补充：非本机主机在已有 `baselineSeq` 时把首包窗口收窄为 `TurnWindow(1, 1)` / `maxMessages: 20`（无基线首次打开为 `TurnWindow(15, 2)` / `200`），空闲补拉（`idle_sync.dart`）同步收窄；本机 PRoot 引擎仍保持 `TurnWindow(50, 2)` / `500`。
 3. **主机快照到达后的三种情形**（覆盖 builder 指出的第三情形）：
    - `快照 cursor ≥ baselineSeq`（**常见**：会话仍在活动，窗口第一 seq 在 baseline 之后，库与窗口**不重叠**）→ 判为 resync，前向缺口 `session/page` 回填 `baselineSeq+1 .. 窗口第一seq-1`（`session_api.dart:1298-1324` 的 gap ledger 现成支持），transcript 不清库。**这是主要收益路径**，不是「按 seq 去重」。
    - 窗口与库**重叠**（LRU 裁剪后窗口落在库范围内）→ 同样 resync，`_log[e.seq]=e` 幂等去重（`transcript.dart:322`），重叠部分不产生新 RPC。
@@ -113,9 +113,9 @@
 | 位置 | 改动 |
 | --- | --- |
 | `app/lib/state/chat_store.dart`（新增） | 事件文件追加/尾读、`#meta`、字节缓存、LRU、低空间保护；接收 `ChatSnapshotCache` 的 scope 与打码 |
-| `app/lib/state/chat_state.dart` | `_warmFromCache`/`_saveCacheSnapshot` 改为走 `chat_store`；`_listen` 传 `baselineSeq`；`loadOlder` 先查库；not-found 删库 |
+| `app/lib/state/chat_state.dart` | `_warmFromCache`/`_saveCacheSnapshot` 改为走 `chat_store`；`_listen` 传 `baselineSeq`，远程主机按有无基线收窄首包窗口（`20` / `200`）；`loadOlder` 先查库；not-found 删库 |
 | `app/lib/state/attachments.dart` | `sessionImageProvider` 先查字节缓存，未命中才 `session/attachment` |
-| `app/lib/state/idle_sync.dart` | 门禁从 `relay` 扩到 `relay + ssh`，写同一库 |
+| `app/lib/state/idle_sync.dart` | 门禁从 `relay` 扩到 `relay + ssh`，按有无缓存收窄首包窗口（`20` / `200`），写同一库 |
 | `packages/dsh_client/lib/src/session_api.dart` | `WatchOptions.baselineSeq`；`_SessionWatch` 用它做首快照 resync 判定与 `_lastSeq` 初值 |
 | `app/lib/state/chat_snapshot_cache.dart` | 保留 `saveRaw`/`loadRaw`、scope 规则与打码；删除 `save`/`load`/`ChatSnapshot`（逻辑已迁入 `chat_store`） |
 | `app/lib/state/hosts_state.dart` | 退出账号时同时调用 `ChatStore.clearAccount` |
