@@ -24,11 +24,13 @@ class _FakeClient extends DshClient {
 
   /// The baseline each watch was opened with, by session id.
   final baselines = <String, int?>{};
+  final watchOptions = <String, WatchOptions>{};
 
   @override
   Stream<DshEvent> watch(String sessionId, {WatchOptions options = const WatchOptions()}) {
     watched.add(sessionId);
     baselines[sessionId] = options.baselineSeq;
+    watchOptions[sessionId] = options;
     final snap = _snapshots[sessionId];
     if (snap == null) return const Stream<DshEvent>.empty();
     // As `_SessionWatch` reads its first frame: a baseline turns it into a
@@ -94,6 +96,9 @@ void main() {
     final outcomes = await IdleSyncPass(store, fake, scope).run(['s0']);
     expect(outcomes, [IdleSyncOutcome.saved]);
     expect(fake.baselines, {'s0': isNull});
+    expect(fake.watchOptions['s0']?.maxMessages, 200);
+    expect(fake.watchOptions['s0']?.turnWindow?.minMessages, 15);
+    expect(fake.watchOptions['s0']?.turnWindow?.minTurns, 2);
     final stored = store.load(scope, 's0');
     expect(stored, isNotNull);
     expect(stored!.lastSeq, 2);
@@ -106,6 +111,9 @@ void main() {
     final outcomes = await IdleSyncPass(store, fake, scope).run(['s0']);
     expect(outcomes, [IdleSyncOutcome.saved]);
     expect(fake.baselines, {'s0': 2});
+    expect(fake.watchOptions['s0']?.maxMessages, 20);
+    expect(fake.watchOptions['s0']?.turnWindow?.minMessages, 1);
+    expect(fake.watchOptions['s0']?.turnWindow?.minTurns, 1);
     final stored = store.load(scope, 's0');
     expect(stored!.firstSeq, 1);
     expect([for (final e in stored.events) e.seq], [1, 2, 3, 4]);

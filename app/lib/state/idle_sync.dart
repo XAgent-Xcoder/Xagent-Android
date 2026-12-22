@@ -142,9 +142,18 @@ class IdleSyncPass {
     try {
       // The stored tail is the baseline, so the first frame is a resync that
       // already holds everything since it; a passive reader never activates.
+      // Tighten the initial window on remote hosts: a minimal tail window when
+      // resuming from a stored cursor, and a bounded first-screen window on an
+      // uncached session.
+      final hasStored = stored != null;
       final stream = _client.watch(
         sessionId,
-        options: WatchOptions(baselineSeq: stored?.lastSeq, snapshotFirst: false),
+        options: WatchOptions(
+          baselineSeq: stored?.lastSeq,
+          snapshotFirst: false,
+          turnWindow: hasStored ? const TurnWindow(1, 1) : const TurnWindow(15, 2),
+          maxMessages: hasStored ? 20 : 200,
+        ),
       );
       frame = await stream.firstWhere((e) => e is SessionSnapshotEvent).timeout(sessionBudget);
     } on Object {

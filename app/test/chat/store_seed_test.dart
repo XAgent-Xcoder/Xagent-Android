@@ -49,12 +49,14 @@ class _Client extends DshClient {
   _Mux get mux => _mux;
 
   int? baselineSeq;
+  WatchOptions? lastOptions;
   var watches = 0;
 
   @override
   Stream<DshEvent> watch(String sessionId, {WatchOptions options = const WatchOptions()}) {
     watches++;
     baselineSeq = options.baselineSeq;
+    lastOptions = options;
     return frames.stream;
   }
 
@@ -129,9 +131,43 @@ void main() {
 
   test('the stored tail seeds the transcript before the watch opens, as its baseline', () async {
     await store.append(scope, 's', _events(1, 3));
-    final (container, _) = await open(_Client());
+    final (container, client) = await open(_Client());
     expect(seqs(container), [1, 2, 3]);
     expect(container.read(chatProvider('s')).hasMoreHistory, isTrue, reason: 'the store starts after seq 0');
+    expect(client.baselineSeq, 3);
+    expect(client.lastOptions?.maxMessages, 20);
+    expect(client.lastOptions?.turnWindow?.minMessages, 1);
+    expect(client.lastOptions?.turnWindow?.minTurns, 1);
+  });
+
+  test('an uncached remote session opens with a bounded 200-message first window', () async {
+    final (_, client) = await open(_Client());
+    expect(client.baselineSeq, isNull);
+    expect(client.lastOptions?.maxMessages, 200);
+    expect(client.lastOptions?.turnWindow?.minMessages, 15);
+    expect(client.lastOptions?.turnWindow?.minTurns, 2);
+  });
+
+  test('a local host keeps the full 500-message loopback window even when seeded', () async {
+    await store.append('local/local-local', 's', _events(1, 3));
+    final client = _Client();
+    final container = ProviderContainer(
+      overrides: [
+        activeHostProvider.overrideWith(() => _FixedHost(HostRef.local)),
+        activeConnectionProvider.overrideWithValue(
+          AsyncData(HostConnection(client: client, label: '本机', isLocal: true)),
+        ),
+        chatStoreProvider.overrideWithValue(store),
+        currentSessionProvider.overrideWith(() => _FixedSession('s')),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(chatProvider('s'), (_, _) {});
+    await _until(() => client.watches > 0, 'the watch opened');
+    expect(client.baselineSeq, 3);
+    expect(client.lastOptions?.maxMessages, 500);
+    expect(client.lastOptions?.turnWindow?.minMessages, 50);
+    expect(client.lastOptions?.turnWindow?.minTurns, 2);
   });
 
   test('a resync snapshot merges into the seeded tail and is written back', () async {

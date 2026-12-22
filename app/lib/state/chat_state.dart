@@ -895,6 +895,18 @@ class ChatController extends Notifier<ChatState> {
     // re-announce `connected`. Without this the header's state stays the one
     // from before the reconnect — 「重新连接中」 while the turn streams fine.
     _mirrorConnection(client);
+    // Remote hosts carry the initial snapshot over the network. When the local
+    // store already seeded a baseline, ask for a minimal tail window and let
+    // `_SessionWatch`'s gap ledger fill only `[baselineSeq + 1, firstSeq)`; on
+    // a cold remote session cap the first screen at 200 messages / 15-2 turns
+    // (`loadOlder` still pages at the full window). Local PRoot engines stay on
+    // the full 500-message / 50-2 turn loopback window.
+    final remote = ref.read(activeHostProvider).kind != HostKind.local;
+    final baselineSeq = _transcript.newestSeq;
+    final turnWindow = !remote
+        ? const TurnWindow(50, 2)
+        : (baselineSeq != null ? const TurnWindow(1, 1) : const TurnWindow(15, 2));
+    final maxMessages = !remote ? 500 : (baselineSeq != null ? 20 : 200);
     _sub = client
         .watch(
           sessionId,
@@ -902,13 +914,15 @@ class ChatController extends Notifier<ChatState> {
             assistantStream: !_quiet,
             includeSyncEvents: true,
             activate: true,
+            turnWindow: turnWindow,
+            maxMessages: maxMessages,
             activationAllowed: () {
               if (!current()) return false;
               return _activationAllowed;
             },
             // What this transcript already holds: the snapshot then merges into
             // it, and a Host log rebuilt below it replaces it.
-            baselineSeq: _transcript.newestSeq,
+            baselineSeq: baselineSeq,
           ),
         )
         .listen(
