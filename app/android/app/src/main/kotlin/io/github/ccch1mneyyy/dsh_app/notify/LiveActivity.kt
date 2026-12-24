@@ -65,6 +65,9 @@ object LiveActivity {
     internal const val TIMEOUT_MS = 10 * 60_000L
     /** A finished card stays tappable for an hour (spec §3, aligned with iOS). */
     internal const val ENDING_TIMEOUT_MS = 3_600_000L
+    /** Stop refreshing a non-terminal card after an hour with no new content update,
+     *  so a frozen Dart side or lost signal cannot keep a stale running card alive forever. */
+    internal const val MAX_STALE_REPOST_MS = ENDING_TIMEOUT_MS
     private const val PORTRAIT_DP = 64
 
     private val handler: Handler by lazy { Handler(HandlerThread("dsh-live").apply { start() }.looper) }
@@ -89,16 +92,24 @@ object LiveActivity {
     /** Unknown at start: a post of an earlier process may still be up. */
     private var posted = true
     private var postedAt = 0L
+    private var lastRealUpdateAt = 0L
     private var phoneTask = 0L
     private var phoneSince = 0L
     private var portraitKey: String? = null
     private var portrait: Bitmap? = null
 
-    private val applyNow = Runnable { apply() }
+    private val applyNow = Runnable { apply(isRepost = false) }
     private val repost = Runnable {
+        if (shouldStopStaleRepost(SystemClock.elapsedRealtime(), lastRealUpdateAt)) {
+            app?.let { LiveTaskService.setActive(it, false) }
+            return@Runnable
+        }
         shown = null
-        apply()
+        apply(isRepost = true)
     }
+
+    internal fun shouldStopStaleRepost(nowElapsedMs: Long, lastUpdateElapsedMs: Long): Boolean =
+        lastUpdateElapsedMs > 0L && nowElapsedMs - lastUpdateElapsedMs >= MAX_STALE_REPOST_MS
 
     /**
      * Dart's part: whether the live activity is on ([enabled], kept for phone control while no
@@ -218,7 +229,7 @@ object LiveActivity {
         else -> null
     }
 
-    private fun apply() {
+    private fun apply(isRepost: Boolean = false) {
         val ctx = app ?: return
         val promotable = enabled(ctx) && (canPromote(ctx) || XiaomiFocus.allowed(ctx))
         val content = if (enabled(ctx)) {
@@ -267,7 +278,9 @@ object LiveActivity {
                         runCatching { post(ctx, rebuilt, promotable) }.onFailure { return }
                         posted = true
                         shown = rebuilt
-                        postedAt = SystemClock.elapsedRealtime()
+                        val nowElapsed = SystemClock.elapsedRealtime()
+                        postedAt = nowElapsed
+                        if (!isRepost) lastRealUpdateAt = nowElapsed
                         handler.removeCallbacks(repost)
                         if (!rebuilt.ending) handler.postDelayed(repost, REFRESH_MS)
                         return
@@ -279,6 +292,7 @@ object LiveActivity {
             posted = false
             shown = null
             lastNotification = null
+            lastRealUpdateAt = 0L
             LiveTaskService.setActive(ctx, false)
             return
         }
@@ -286,7 +300,9 @@ object LiveActivity {
         runCatching { post(ctx, content, promotable) }.onFailure { return }
         posted = true
         shown = content
-        postedAt = SystemClock.elapsedRealtime()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        postedAt = nowElapsed
+        if (!isRepost) lastRealUpdateAt = nowElapsed
         handler.removeCallbacks(repost)
         if (!content.ending) handler.postDelayed(repost, REFRESH_MS)
         // 一卡两用: keep the process (and Dart's live connection) up while the card

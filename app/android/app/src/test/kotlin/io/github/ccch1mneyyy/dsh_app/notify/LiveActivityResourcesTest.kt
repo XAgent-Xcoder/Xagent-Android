@@ -80,4 +80,11 @@ class LiveActivityResourcesTest {
         val mood = LiveContent.fromMap(mapOf("kind" to "running", "title" to "t"))!!
         assertEquals(false, mood.isTaskCard)
     }
+
+    @Test fun staleRepostStopsAfterOneHourWithoutRealUpdate() {
+        assertEquals(false, LiveActivity.shouldStopStaleRepost(10_000L, 0L))
+        assertEquals(false, LiveActivity.shouldStopStaleRepost(LiveActivity.MAX_STALE_REPOST_MS, 1L))
+        assertEquals(true, LiveActivity.shouldStopStaleRepost(LiveActivity.MAX_STALE_REPOST_MS + 1L, 1L))
+        assertEquals(true, LiveActivity.shouldStopStaleRepost(LiveActivity.MAX_STALE_REPOST_MS + 60_000L, 1L))
+    }
 }

@@ -414,6 +414,15 @@ class _HostRuns {
     }
   }
 
+  void refresh() {
+    if (_disposed) return;
+    if (_listing) {
+      _listAgain = true;
+    } else {
+      unawaited(_list());
+    }
+  }
+
   void dispose() {
     _disposed = true;
     unawaited(_sub.cancel());
@@ -444,8 +453,23 @@ class PetRunsController extends Notifier<List<PetRun>> {
       }
       if (host != null && !host.isLocal) _attach(host, conn);
     }, fireImmediately: true);
+    ref.listen(appForegroundProvider, (was, foreground) {
+      if (was != true && foreground) refresh();
+    });
     _built = true;
     return _collect();
+  }
+
+  /// Re-reads the session list on [host] (or every connected host when null),
+  /// reconciling any status edge missed while backgrounded or on a flaky link.
+  void refresh({HostRef? host}) {
+    if (host != null) {
+      _hosts[host]?.refresh();
+      return;
+    }
+    for (final h in _hosts.values) {
+      h.refresh();
+    }
   }
 
   void _attach(HostRef host, HostConnection? connection) {

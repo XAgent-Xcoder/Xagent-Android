@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../notify/live_activity_track.dart';
 import '../pets/pet_mood.dart';
+import '../pets/pet_signals.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
 import 'notify_state.dart';
@@ -104,6 +105,9 @@ class LiveActivityTrackController extends Notifier<String?> {
         unawaited(channel.removeRunRef(gone));
       } else {
         unawaited(channel.clearSessionRunRefs(hostEncode, sessionId));
+      }
+      if (ref.exists(petRunsProvider)) {
+        ref.read(petRunsProvider.notifier).refresh(host: focus.host);
       }
       return null;
     }

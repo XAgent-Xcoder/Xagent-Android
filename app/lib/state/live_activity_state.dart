@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../notify/live_activity.dart';
 import '../notify/task_card.dart';
+import '../pets/pet_mood.dart' show PetSignals;
 import '../pets/pet_signals.dart';
 import '../pets/pet_state.dart';
 import 'android_features.dart';
@@ -211,10 +212,38 @@ final localEngineDeadProvider = Provider<bool>((ref) =>
 /// The sticky owner is kept in [_owner], not [state], because a Riverpod
 /// Notifier's build() runs before its state exists — reading it there throws.
 class TaskCardOwnerController extends Notifier<TaskCardOwner> {
+  static const _orphanWindow = Duration(hours: 1);
+
   TaskCardOwner _owner = const TaskCardOwner();
+  Timer? _orphanTimer;
+
+  void _cancelOrphanTimer() {
+    _orphanTimer?.cancel();
+    _orphanTimer = null;
+  }
+
+  void _scheduleOrphanTimer(TaskCardOwner owner, PetSignals signals, DateTime now) {
+    _cancelOrphanTimer();
+    final card = owner.card;
+    final born = owner.born;
+    if (card == null || card.state != TaskState.running || born == null) return;
+    final targetHost = HostRef.decode(card.host);
+    final hasRun = signals.runs.any((r) => r.host == targetHost && r.root == card.sessionId && !r.subagent);
+    final hasPending = signals.pending.any((p) => p.host == targetHost && p.sessionId == card.sessionId);
+    final focus = signals.focus;
+    final focusRunning = focus != null && focus.running && focus.isOf(targetHost, card.sessionId);
+    if (hasRun || hasPending || focusRunning) return;
+    final remaining = born.add(_orphanWindow).difference(now);
+    final wait = remaining.isNegative ? Duration.zero : remaining;
+    _orphanTimer = Timer(wait + const Duration(milliseconds: 1), () {
+      _orphanTimer = null;
+      if (ref.mounted) ref.invalidateSelf();
+    });
+  }
 
   @override
   TaskCardOwner build() {
+    ref.onDispose(_cancelOrphanTimer);
     ref.watch(petSignalsProvider);
     ref.watch(taskOutcomesProvider);
     ref.watch(localEngineDeadProvider);
@@ -229,6 +258,7 @@ class TaskCardOwnerController extends Notifier<TaskCardOwner> {
         ? HostRef.decode(_owner.card!.host)
         : signals.focus?.host;
     final endedUnknown = engineDead && targetHost?.isLocal == true;
+    final now = ref.read(petClockProvider)();
     _owner = reduceTaskCard(
       owner: _owner,
       runs: signals.runs,
@@ -251,8 +281,9 @@ class TaskCardOwnerController extends Notifier<TaskCardOwner> {
       // person is looking at exactly that session, and a running orphan
       // expires after the 1-hour result window (now: the pet clock).
       viewed: signals.viewed,
-      now: ref.read(petClockProvider)(),
+      now: now,
     );
+    _scheduleOrphanTimer(_owner, signals, now);
     return _owner;
   }
 }

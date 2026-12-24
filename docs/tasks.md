@@ -110,10 +110,28 @@
   - [AND-FEAT-009](#and-feat-009) 远程对话本地持久化：`6b733bd`、`c900bb0`、`8b04751`、`cbc6368`、`56819e1`、`fe520eb`、`41ad1ad`、`e57b34b`、`69455b4`。
   - [AND-FEAT-010](#and-feat-010) 远程会话续连与空闲同步收窄首包窗口：`cebaffe`。
   - [AND-BUG-009](#and-bug-009) 灵动岛小图标：`4d1e306`。
+  - [AND-BUG-011](#and-bug-011) 灵动岛「正在运行」卡住不退岛：回前台主动对账与 1 小时兜底超时。
   - 原生文案 DSH 改为 Xagent：`cd40042`。
-- 验收：AND-FEAT-007、AND-FEAT-009、AND-FEAT-010 由用户真机验收通过；AND-BUG-009 由用户确认真机可用。
+- 验收：AND-FEAT-007、AND-FEAT-009、AND-FEAT-010、AND-BUG-011 由用户真机验收通过；AND-BUG-009 由用户确认真机可用。
 - 未验证项：原生文案改名后的通知和悬浮条没有在真机上看过；发布检查第 2 至 5 步（签名指纹、全新安装与覆盖升级、更新检查与镜像、发布后重新下载核验）都还没有做。
 - 授权范围：版本号、打包、打 Tag、上传和发布均未授权。
+
+## AND-BUG-011
+
+- P2 · 已关闭 · 2026-12-23 · 基线 `cebaffe`。用户反馈：灵动岛上的「正在运行」有时不退岛，一直挂在上面，点击进去后依然挂着（弱网、跨区延迟、大陆收不到 FCM 推送或 VPN 抖动时易出现）。
+- 根因：
+  1. **后台漏事件后回前台不主动对账**：`PetRunsController` 仅依赖 `HostReadyEvent` 或 `SessionStatusEvent` 更新运行中会话名单，回前台不主动重拉 `session/list`；远程 `liveActivity/track` 明确返回 `TURN_NOT_ACTIVE` 时也只清除了离线缓存，未同步刷新 `PetRunsController`，导致残留的 `myRun` 持续将任务卡按在 `running`。
+  2. **兜底超时无定时器且原生无限续命**：`reduceTaskCard` 的 1 小时 L7 过期逻辑没有定时器主动触发，且原生 `LiveActivity` 每 4 分钟 `repost` 无限续命，信号空窗或 Dart 冻结时僵尸 `running` 卡永不退岛。
+- 修复：
+  1. `app/lib/pets/pet_signals.dart`：`PetRunsController` 新增 `refresh({HostRef? host})` 并在 `appForegroundProvider` 切回前台时主动刷新运行列表；`app/lib/state/live_activity_track_state.dart` 在 `TURN_NOT_ACTIVE` 时同步调用 `petRunsProvider.notifier.refresh(host: focus.host)`。
+  2. `app/lib/state/live_activity_state.dart`：`TaskCardOwnerController` 对无实时运行信号的 `running` 空窗态挂一次性 1 小时定时器，到期自动重新归约撤卡（有新信号或销毁时取消）。
+  3. `app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/notify/LiveActivity.kt`：`repost` 续命增加 `MAX_STALE_REPOST_MS`（1 小时）上限，超过 1 小时无真实内容更新则停止续命并释放 `LiveTaskService` 前台服务。
+- 防回归：新增 Dart 与 Kotlin 单测覆盖回前台对账、`TURN_NOT_ACTIVE` 联动刷新、1 小时无信号自动过期及原生 1 小时停止续命边界。
+- 验证（2026-12-23）：
+  - `flutter analyze` 检查改动文件 0 issues。
+  - Flutter 受影响单测（macOS arm64，`--concurrency=1`，`DSH_TEST_FONT_DIR=/Users/joseph/projects/Xagent-iOS/.dsh-test-fonts`）：`task_card_test`、`task_card_provider_test`、`live_activity_test`、`live_activity_track_test`、`live_activity_track_state_test` 73/73 通过；关联回归 `live_bridge_foreground_test`、`live_bridge_cold_start_test`、`live_resume_test`、`live_push_android_test`、`live_focus_title_test`、`import_direction_test` 22/22 通过。
+  - Kotlin 单测（`-Xmx768m` / Kotlin `-Xmx640m` / `--max-workers=2`）：`./gradlew :app:testArm64DebugUnitTest --tests 'io.github.ccch1mneyyy.dsh_app.notify.*'` 全部通过。
+  - 真机（PKR110，arm64 release `1.1.3+12240948`）：用户实测确认验收通过。
 
 ## AND-BUG-009
 

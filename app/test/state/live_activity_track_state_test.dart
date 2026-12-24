@@ -4,8 +4,8 @@
 // cannot reach. A scripted fake carrier answers `liveActivity/track`; a
 // recording fake channel captures which runRef call the controller makes.
 
-import 'package:dsh_app/notify/notify_channel.dart';
 import 'package:dsh_app/pets/pet_mood.dart';
+import 'package:dsh_app/pets/pet_signals.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/state/live_activity_track_state.dart';
@@ -88,6 +88,20 @@ class _FixedRelayAccount extends RelayAccountController {
 
   @override
   Future<RelayAccountState> build() async => initial;
+}
+
+class _NoLocalConnection extends LocalConnectionController {
+  @override
+  Future<HostConnection?> build() async => null;
+}
+
+class _FixedActiveHost extends ActiveHostController {
+  _FixedActiveHost(this.initial);
+
+  final HostRef initial;
+
+  @override
+  HostRef build() => initial;
 }
 
 ProviderContainer container(
@@ -190,5 +204,85 @@ void main() {
     await c.read(liveActivityTrackProvider.notifier).trackFocus(focus('sess-B', title: 'T'));
     final channel = c.read(notifyChannelProvider) as FakeTrackChannel;
     expect(channel.clearedSessions, [(encodedRemote, 'sess-B')]);
+  });
+
+  test('PetRunsController refreshes session list on foreground resume and clears stale running', () async {
+    var listCalls = 0;
+    var stillRunning = true;
+    final carrier = FakeTrackCarrier((endpoint) {
+      if (endpoint == 'session/list') {
+        listCalls++;
+        return RpcOk({
+          'items': [
+            {
+              'sessionId': 'sess-stale',
+              'title': 'Stale',
+              'running': stillRunning,
+            },
+          ],
+        });
+      }
+      return const RpcError(DshRemoteException('TURN_NOT_ACTIVE', 'no round'));
+    });
+    final c = ProviderContainer(overrides: [
+      localConnectionProvider.overrideWith(_NoLocalConnection.new),
+      activeHostProvider.overrideWith(() => _FixedActiveHost(remote)),
+      activeConnectionProvider.overrideWith(
+        (ref) => AsyncData(
+          HostConnection(client: DshClient.withCarrier(carrier), isLocal: false, kind: HostKind.ssh, hostId: 'lab'),
+        ),
+      ),
+      notifyChannelProvider.overrideWithValue(FakeTrackChannel()),
+    ]);
+    addTearDown(c.dispose);
+
+    // Trigger initial build and manually populate via refresh so the carrier answers session/list.
+    c.read(petRunsProvider);
+    c.read(petRunsProvider.notifier).refresh();
+    await Future<void>.delayed(Duration.zero);
+    expect(listCalls, 1);
+    expect(c.read(petRunsProvider).map((r) => r.sessionId), ['sess-stale']);
+
+    // Host finishes in background while the phone missed the status edge.
+    stillRunning = false;
+    c.read(appForegroundProvider.notifier).set(false);
+    c.read(appForegroundProvider.notifier).set(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(listCalls, 2);
+    expect(c.read(petRunsProvider), isEmpty);
+  });
+
+  test('TURN_NOT_ACTIVE triggers petRunsProvider refresh when mounted', () async {
+    var listCalls = 0;
+    final carrier = FakeTrackCarrier((endpoint) {
+      if (endpoint == 'session/list') {
+        listCalls++;
+        return const RpcOk({'items': <Object?>[]});
+      }
+      return const RpcError(DshRemoteException('TURN_NOT_ACTIVE', 'no round'));
+    });
+    final channel = FakeTrackChannel();
+    final c = ProviderContainer(overrides: [
+      localConnectionProvider.overrideWith(_NoLocalConnection.new),
+      activeHostProvider.overrideWith(() => _FixedActiveHost(remote)),
+      activeConnectionProvider.overrideWith(
+        (ref) => AsyncData(
+          HostConnection(client: DshClient.withCarrier(carrier), isLocal: false, kind: HostKind.ssh, hostId: 'lab'),
+        ),
+      ),
+      relayAccountProvider.overrideWith(() => _FixedRelayAccount(
+        const RelayAccountState(available: true, server: 's'),
+      )),
+      notifyChannelProvider.overrideWithValue(channel),
+    ]);
+    addTearDown(c.dispose);
+
+    // Mount petRunsProvider first.
+    c.read(petRunsProvider);
+    expect(listCalls, 0);
+
+    await c.read(liveActivityTrackProvider.notifier).trackFocus(focus('sess-A', title: 'T'));
+    await Future<void>.delayed(Duration.zero);
+    expect(listCalls, 1, reason: 'TURN_NOT_ACTIVE must reconcile petRunsProvider');
   });
 }

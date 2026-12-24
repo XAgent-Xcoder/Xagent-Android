@@ -12,10 +12,10 @@ import 'package:dsh_app/notify/chat_alerts.dart' show TurnOutcome;
 import 'package:dsh_app/notify/notify_channel.dart' show LivePush;
 import 'package:dsh_app/notify/task_card.dart' show TaskCard, TaskState;
 import 'package:dsh_app/pets/pet_mood.dart' show PetActivity, PetFocus, PetPending, PetRun, PetSignals;
-import 'package:dsh_app/pets/pet_signals.dart' show petSignalsProvider;
+import 'package:dsh_app/pets/pet_signals.dart' show petClockProvider, petSignalsProvider;
 import 'package:dsh_app/state/hosts_state.dart' show HostRef;
 import 'package:dsh_app/state/live_activity_state.dart'
-    show TaskOutcomesController, localEngineDeadProvider, taskCardOwnerProvider, taskOutcomesProvider;
+    show localEngineDeadProvider, taskCardOwnerProvider, taskOutcomesProvider;
 import 'package:dsh_client/dsh_client.dart' show TurnEndReason;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -174,6 +174,39 @@ void main() {
     c.read(_signalsProvider.notifier).set(
       PetSignals(focus: _focus('s1', activity: PetActivity.none), lastInteraction: _t),
     );
+    expect(c.read(taskCardOwnerProvider).card, isNull);
+  });
+
+  testWidgets('an orphaned running card expires automatically after 1 hour with no new signals', (tester) async {
+    final start = DateTime(2026, 12, 23, 12);
+    var elapsed = Duration.zero;
+    final c = ProviderContainer(overrides: [
+      petSignalsProvider.overrideWith((ref) => ref.watch(_signalsProvider)),
+      localEngineDeadProvider.overrideWithValue(false),
+      petClockProvider.overrideWithValue(() => start.add(elapsed)),
+    ]);
+    addTearDown(c.dispose);
+
+    // Adopt s1 as running, then drop its run while focus moves to an idle s2
+    // (signal gap: no run, no pending, no outcome, not viewing s1).
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(runs: [_run('s1')], focus: _focus('s1'), lastInteraction: start),
+    );
+    expect(c.read(taskCardOwnerProvider).card?.state, TaskState.running);
+
+    c.read(_signalsProvider.notifier).set(
+      PetSignals(focus: _focus('s2', activity: PetActivity.none), lastInteraction: start),
+    );
+    expect(c.read(taskCardOwnerProvider).card?.state, TaskState.running);
+
+    // Just before 1 hour: still held across the signal gap.
+    elapsed = const Duration(minutes: 59);
+    await tester.pump(const Duration(minutes: 59));
+    expect(c.read(taskCardOwnerProvider).card?.state, TaskState.running);
+
+    // Past 1 hour with zero external signals: the one-shot timer fires and clears the card.
+    elapsed = const Duration(minutes: 61);
+    await tester.pump(const Duration(minutes: 2));
     expect(c.read(taskCardOwnerProvider).card, isNull);
   });
 }
