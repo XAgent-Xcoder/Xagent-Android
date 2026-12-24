@@ -104,7 +104,7 @@
 
 ## AND-REL-002
 
-- Android 发布 · 已发布至 GitHub Releases（待发版后真机覆盖升级核验） · 2026-12-23 · 上一个 Tag `v1.1.2`，本版 Tag `v1.1.3`（提交 `0abb897`，构建 `1.1.3+12241041`）。
+- Android 发布 · 已关闭 · 2026-12-23 · 上一个 Tag `v1.1.2`，本版 Tag `v1.1.3`（提交 `0abb897`，构建 `1.1.3+12241041`）。
 - 范围（`v1.1.2` 之后的提交）：
   - [AND-FEAT-007](#and-feat-007) 本机模式按需配置 Key：`853a914`、`51fa8ae`。
   - [AND-FEAT-009](#and-feat-009) 远程对话本地持久化：`6b733bd`、`c900bb0`、`8b04751`、`cbc6368`、`56819e1`、`fe520eb`、`41ad1ad`、`e57b34b`、`69455b4`。
@@ -115,9 +115,8 @@
 - 发布与核验（2026-12-23）：
   - APK 验签通过：`apksigner verify` v1/v2/v3 全部 `true`，Subject `CN=XAgent Release, O=XAgent-Xcoder, C=CN`，SHA-256 指纹 `e8245f8d04767c088ec6b46dd496fe6f5f707c7868ea83604648eed21fa2520f` 与基线一致；`aapt2 dump resources` 确认 `drawable/xagent_mono` 存在。
   - GitHub Release：`https://github.com/XAgent-Xcoder/Xagent-Android/releases/tag/v1.1.3`，已上传 `xagent-1.1.3-arm64.apk`（230,296,675 B，sha256 `89fb0541...`）、`xagent-1.1.3-from-1.1.2-arm64.dshdelta`（25,121,520 B，sha256 `ef8de2bc...`）、`SHA256SUMS`、`update.json`。
-- 未验证项（待用户真机核验后关闭）：
-  - 在装有 `v1.1.2` 的真机上打开「设置 → 关于 → 检查更新」，验证检测到 `1.1.3`、增量/整包下载校验并覆盖安装成功（保留账号与会话）。
-  - 自托管镜像 `agent.xcodex.vip` 本次未同步（因 `ecs-HK` SSH 超时未连上）；如需国内直连兜底，后续同步 `dist/` 到 `agent.xcodex.vip/download/1.1.3/` 和 `/update.json`。
+  - 真机更新验收（PKR110）：安装官方 `v1.1.2`（`1.1.2+12101629`）后检查更新，用户实测确认更新流程正常通过；同时先前测试包基包不匹配自动回退全量下载也已验证。
+- 备注：自托管镜像 `agent.xcodex.vip` 本次未同步（`ecs-HK` SSH 超时未连上），后续按需补充。
 
 ## AND-BUG-011
 
