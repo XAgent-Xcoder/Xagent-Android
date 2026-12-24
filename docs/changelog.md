@@ -2,6 +2,22 @@
 
 每个版本先中文、后英文。发版时把对应版本的正文（不含版本标题）作为 Release 正文，见 `docs/release.md`。
 
+## 1.1.3 · 2026-12-23
+
+### 中文
+
+- **远程对话本地持久化与秒开加速。** 远程主机（DSH Remote / SSH）的对话事件与图片缓存本地落盘，切入会话先读本地、只补主机增量；续连与空闲同步收窄首包窗口，大幅提升远程会话加载速度。
+- **本机模式按需配置模型 Key。** 本机默认模型渠道调整为 Xcodex，安装后不再强制弹出连接页，发送时按需引导配置模型 Key。
+- **灵动岛稳定性与品牌图标修复。** 修复弱网/漏推送下灵动岛「正在运行」卡住不退岛的问题（回前台与远程 `TURN_NOT_ACTIVE` 主动对账刷新运行列表，补齐 Dart 与原生 1 小时兜底超时）；本机模式手机操控灵动岛小图标统一为品牌 X；原生通知与悬浮条文案中的 DSH 统一改为 Xagent。
+- **登录与协议兼容提示。** 修复授权完成后返回发起页体验，修正主机上报旧版会话协议（v1）时的报错文案。
+
+### English
+
+- **Local-first persistence and faster resume for remote chats.** Remote host (DSH Remote / SSH) conversation events and image attachments are now cached locally; opening a chat renders local history immediately and fetches only the incremental delta, with a narrowed initial resume/idle-sync window for noticeably faster loads.
+- **On-demand model key setup for local mode.** Local mode now defaults to Xcodex and no longer forces the connection onboarding screen after installation, prompting for a model key only when needed before sending.
+- **Live Activity stability and branding fixes.** Fixed "Running" Live Activity cards getting stuck under flaky networks or missed pushes (active session-list reconciliation on foreground resume and remote `TURN_NOT_ACTIVE`, plus real 1-hour Dart/native orphan timeouts); unified the phone-control Live Activity small icon to the Xagent brand mark; updated native notification and overlay copy from DSH to Xagent.
+- **Sign-in return and protocol error wording.** Improved returning to the originating screen after authorization and clarified the error message when a host reports legacy session format v1.
+
 ## 1.1.2 · 2026-12-10
 
 ### 中文
