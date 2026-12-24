@@ -6,4 +6,4 @@
 
 | 编号 | 主题 | 下一步 | 详情链接 |
 | --- | --- | --- | --- |
-| AND-REL-002 | Android 发布（AND-FEAT-007、AND-FEAT-009、AND-FEAT-010、AND-BUG-009、AND-BUG-011） | 待用户授权：版本号、打包、打 Tag、发布 | [详情](docs/tasks.md#and-rel-002) |
+| AND-REL-002 | Android 发布 v1.1.3（已发 GitHub Release） | 真机验证旧版检查更新与覆盖升级后关闭 | [详情](docs/tasks.md#and-rel-002) |

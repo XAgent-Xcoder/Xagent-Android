@@ -104,17 +104,20 @@
 
 ## AND-REL-002
 
-- Android 发布 · 待用户授权 · 2026-12-21 · 上一个 Tag `v1.1.2`。按[发布检查](release.md)执行，打包、打 Tag、发布分别确认。
+- Android 发布 · 已发布至 GitHub Releases（待发版后真机覆盖升级核验） · 2026-12-23 · 上一个 Tag `v1.1.2`，本版 Tag `v1.1.3`（提交 `0abb897`，构建 `1.1.3+12241041`）。
 - 范围（`v1.1.2` 之后的提交）：
   - [AND-FEAT-007](#and-feat-007) 本机模式按需配置 Key：`853a914`、`51fa8ae`。
   - [AND-FEAT-009](#and-feat-009) 远程对话本地持久化：`6b733bd`、`c900bb0`、`8b04751`、`cbc6368`、`56819e1`、`fe520eb`、`41ad1ad`、`e57b34b`、`69455b4`。
   - [AND-FEAT-010](#and-feat-010) 远程会话续连与空闲同步收窄首包窗口：`cebaffe`。
   - [AND-BUG-009](#and-bug-009) 灵动岛小图标：`4d1e306`。
-  - [AND-BUG-011](#and-bug-011) 灵动岛「正在运行」卡住不退岛：回前台主动对账与 1 小时兜底超时。
-  - 原生文案 DSH 改为 Xagent：`cd40042`。
-- 验收：AND-FEAT-007、AND-FEAT-009、AND-FEAT-010、AND-BUG-011 由用户真机验收通过；AND-BUG-009 由用户确认真机可用。
-- 未验证项：原生文案改名后的通知和悬浮条没有在真机上看过；发布检查第 2 至 5 步（签名指纹、全新安装与覆盖升级、更新检查与镜像、发布后重新下载核验）都还没有做。
-- 授权范围：版本号、打包、打 Tag、上传和发布均未授权。
+  - [AND-BUG-011](#and-bug-011) 灵动岛「正在运行」卡住不退岛：`4ed7034`。
+  - 原生文案 DSH 改为 Xagent：`cd40042`；版本准备与指南同步：`0abb897`。
+- 发布与核验（2026-12-23）：
+  - APK 验签通过：`apksigner verify` v1/v2/v3 全部 `true`，Subject `CN=XAgent Release, O=XAgent-Xcoder, C=CN`，SHA-256 指纹 `e8245f8d04767c088ec6b46dd496fe6f5f707c7868ea83604648eed21fa2520f` 与基线一致；`aapt2 dump resources` 确认 `drawable/xagent_mono` 存在。
+  - GitHub Release：`https://github.com/XAgent-Xcoder/Xagent-Android/releases/tag/v1.1.3`，已上传 `xagent-1.1.3-arm64.apk`（230,296,675 B，sha256 `89fb0541...`）、`xagent-1.1.3-from-1.1.2-arm64.dshdelta`（25,121,520 B，sha256 `ef8de2bc...`）、`SHA256SUMS`、`update.json`。
+- 未验证项（待用户真机核验后关闭）：
+  - 在装有 `v1.1.2` 的真机上打开「设置 → 关于 → 检查更新」，验证检测到 `1.1.3`、增量/整包下载校验并覆盖安装成功（保留账号与会话）。
+  - 自托管镜像 `agent.xcodex.vip` 本次未同步（因 `ecs-HK` SSH 超时未连上）；如需国内直连兜底，后续同步 `dist/` 到 `agent.xcodex.vip/download/1.1.3/` 和 `/update.json`。
 
 ## AND-BUG-011
 
